@@ -25,9 +25,12 @@ WINDOW_HOURS = 72
 _PACE = 0.4               # seconds between sends, eases Outlook rate limits
 _ADVISORY_LOCK_KEY = 845_127_001  # arbitrary fixed key for the reminder scheduler
 
-def find_due_soon_targets(db: Session, now=None) -> list[dict]:
+def find_due_soon_targets(db: Session, now=None, include_reminded: bool = False) -> list[dict]:
     """Return reminder target details, including both student mailboxes, for
-    every student who should be reminded right now (no email is sent here)."""
+    every student who should be reminded right now (no email is sent here).
+
+    ``include_reminded=True`` (manual re-send) also returns students who were already
+    reminded for the assignment, as long as they still haven't submitted."""
     now = now or taipei_now()
     horizon = now + timedelta(hours=WINDOW_HOURS)
 
@@ -58,8 +61,8 @@ def find_due_soon_targets(db: Session, now=None) -> list[dict]:
             .filter(Submission.assignment_id == a.id, Submission.submitted_at.isnot(None))
             .distinct()
         }
-        # Who was already reminded for this assignment — skip them.
-        reminded_ids = {
+        # Who was already reminded for this assignment — skip them (unless re-sending).
+        reminded_ids = set() if include_reminded else {
             uid for (uid,) in db.query(AssignmentReminder.user_id)
             .filter(AssignmentReminder.assignment_id == a.id)
         }
@@ -83,23 +86,38 @@ def find_due_soon_targets(db: Session, now=None) -> list[dict]:
     return targets
 
 
-async def deliver_reminders(targets: list[dict]) -> dict:
+async def deliver_reminders(targets: list[dict], force: bool = False) -> dict:
     """Send reminder emails for the given targets, claiming each in the dedup table
     first so concurrent runs can't double-send; a failed send releases its claim so it
-    retries on the next pass. Uses its own DB session (safe for background tasks)."""
+    retries on the next pass. Uses its own DB session (safe for background tasks).
+
+    ``force=True`` (manual re-send) also sends to students who already have a claim,
+    refreshing its ``sent_at`` instead of skipping."""
     sent = 0
     failed = 0
     db = SessionLocal()
     try:
         for t in targets:
-            # Claim — if another run already inserted this (assignment,user), skip.
-            claim = AssignmentReminder(assignment_id=t["assignment_id"], user_id=t["user_id"])
-            db.add(claim)
-            try:
+            existing = None
+            if force:
+                existing = (
+                    db.query(AssignmentReminder)
+                    .filter_by(assignment_id=t["assignment_id"], user_id=t["user_id"])
+                    .first()
+                )
+            if existing:
+                existing.sent_at = taipei_now()
                 db.commit()
-            except IntegrityError:
-                db.rollback()
-                continue
+                claim = None
+            else:
+                # Claim — if another run already inserted this (assignment,user), skip.
+                claim = AssignmentReminder(assignment_id=t["assignment_id"], user_id=t["user_id"])
+                db.add(claim)
+                try:
+                    db.commit()
+                except IntegrityError:
+                    db.rollback()
+                    continue
 
             try:
                 await mail.send_assignment_reminder_email(
@@ -113,9 +131,10 @@ async def deliver_reminders(targets: list[dict]) -> dict:
                     "Failed to send reminder for assignment %s to %s",
                     t["assignment_id"], t["email"],
                 )
-                # Release the claim so it is retried next run.
-                db.delete(claim)
-                db.commit()
+                # Release a fresh claim so it is retried next run.
+                if claim is not None:
+                    db.delete(claim)
+                    db.commit()
                 failed += 1
         if sent or failed:
             logger.info("assignment reminders: %d sent, %d failed", sent, failed)

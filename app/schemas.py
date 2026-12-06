@@ -148,7 +148,6 @@ class UserCreate(StrictRequestModel):
     name: NameText
     email: EmailStr = Field(max_length=256)
     backup_email: Optional[EmailStr] = Field(default=None, max_length=256)
-    password: str = Field(min_length=PASSWORD_MIN_LEN, max_length=PASSWORD_MAX_LEN)
     role: Literal["student", "admin"] = "student"
     course_num: Optional[str] = Field(default=None, max_length=64)
 
@@ -159,11 +158,6 @@ class UserCreate(StrictRequestModel):
         if not value:
             raise ValueError("欄位不可空白")
         return value
-
-    @field_validator("password")
-    @classmethod
-    def _check_password(cls, v: str) -> str:
-        return validate_password(v)
 
     @field_validator("role")
     @classmethod
@@ -239,36 +233,14 @@ class UserMailActionResponse(BaseModel):
     email_sent: bool = True
 
 
-class ImportedUserDetail(StrictRequestModel):
+class ImportedUserDetail(BaseModel):
+    """An account created by an XLSX import. No password is ever generated."""
     user_id: int
-    student_id: StudentIdText
-    name: NameText
-    email: EmailStr = Field(max_length=256)
-    backup_email: Optional[EmailStr] = Field(default=None, max_length=256)
-    password: str = Field(min_length=PASSWORD_MIN_LEN, max_length=PASSWORD_MAX_LEN)
-    credential_proof: str = Field(min_length=1, max_length=512)
-    course_num: Optional[str] = Field(default=None, max_length=64)
-
-    @field_validator("student_id", "name", "credential_proof")
-    @classmethod
-    def _required_text(cls, v: str) -> str:
-        value = normalize_user_text(v or "", field_name="欄位")
-        if not value:
-            raise ValueError("欄位不可空白")
-        return value
-
-    @field_validator("password")
-    @classmethod
-    def _check_password(cls, v: str) -> str:
-        return validate_password(v)
-
-    @field_validator("course_num")
-    @classmethod
-    def _normalize_course_num(cls, v: Optional[str]) -> Optional[str]:
-        if v is None:
-            return None
-        value = normalize_user_text(v, field_name="班級")
-        return value or None
+    student_id: str
+    name: str
+    email: str
+    backup_email: Optional[str] = None
+    course_num: Optional[str] = None
 
 
 class ImportSummary(BaseModel):
@@ -280,7 +252,7 @@ class ImportSummary(BaseModel):
 
 
 class SendImportEmailsRequest(StrictRequestModel):
-    users: List[ImportedUserDetail] = Field(min_length=1, max_length=500)
+    user_ids: List[int] = Field(min_length=1, max_length=500)
 
 
 class DeliveryJobStartResponse(BaseModel):
@@ -917,14 +889,8 @@ class StudentGradeHistoryItem(GradeRevisionStudentResponse):
 
 # ── Password Reset ────────────────────────────────────────────────────────────
 
-class ResetPasswordRequest(StrictRequestModel):
-    new_password: str = Field(min_length=PASSWORD_MIN_LEN, max_length=PASSWORD_MAX_LEN)
+class SendPasswordLinkRequest(StrictRequestModel):
     admin_password: str = Field(min_length=1, max_length=256)
-
-    @field_validator("new_password")
-    @classmethod
-    def _check_new_password(cls, v: str) -> str:
-        return validate_password(v)
 
 
 class LegalAcknowledgementRequest(StrictRequestModel):

@@ -8,11 +8,13 @@ const DEVICE_LABELS = { mobile: '手機', tablet: '平板', desktop: '電腦', u
 const AA_ACTION_LABELS = {
   'admin.user.create': '建立帳號',
   'admin.user.import_xlsx': 'XLSX 匯入帳號',
-  'admin.user.send_import_emails': '寄送匯入通知信',
-  'admin.user.export_batch_xlsx': '匯出匯入帳號 XLSX',
-  'admin.user.reset_password': '重設密碼',
+  'admin.user.send_import_emails': '寄送匯入帳號設定信',
+  'admin.user.export_batch_xlsx': '匯出匯入帳號 XLSX（已停用）',
+  'admin.user.send_password_link': '寄送密碼設定連結',
+  'admin.user.reset_password': '重設密碼（舊流程）',
   'student.password_reset.request': '學生申請重設密碼',
-  'student.password_reset.confirm': '學生設定新密碼',
+  'student.password_reset.confirm': '透過連結設定密碼',
+  'student.legal.acknowledge': '學生確認隱私權政策與使用者條款',
   'admin.user.update': '更新使用者',
   'admin.user.delete': '刪除使用者',
   'admin.assignment.send_due_reminders': '手動寄送提醒',
@@ -30,6 +32,7 @@ const AA_ACTION_LABELS = {
   'admin.rubric.update': '更新評分規準草稿',
   'admin.rubric.publish': '發布評分規準',
   'admin.rubric.clone_version': '建立評分規準新版',
+  'admin.rubric.delete_draft_version': '刪除評分規準草稿',
   'admin.rubric.archive': '封存評分規準',
   'admin.submission.grade': '登錄或更新成績',
   'admin.submission.rescore': '重新產生學習回饋',
@@ -58,6 +61,7 @@ const AA_TARGET_LABELS = {
   submission_grade: '提交成績',
   student_export: '學生匯出',
   assignment_export: '作業匯出',
+  system: '系統',
 };
 
 // ──────────────────────────────────────────
@@ -222,9 +226,9 @@ async function aaLoadLogs(page) {
       ? '<span class="badge badge-success px-2 py-1">成功</span>'
       : '<span class="badge badge-fail px-2 py-1">失敗</span>';
     const detailHtml = [
-      aaRenderJson('Before', item.before_json),
-      aaRenderJson('After', item.after_json),
-      aaRenderJson('Details', item.detail_json),
+      aaRenderJson('變更前', item.before_json),
+      aaRenderJson('變更後', item.after_json),
+      aaRenderJson('詳細資料', item.detail_json),
     ].join('');
     return `
       <tr>

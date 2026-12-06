@@ -1,7 +1,5 @@
 import logging
-import secrets
 from datetime import timedelta
-from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
@@ -22,6 +20,7 @@ from app.schemas import (
 )
 from app.services import mail
 from app.services.admin_audit import log_actor_action
+from app.services.password_links import issue_password_link
 from app.services.legal_acknowledgement import (
     public_documents,
     record_acknowledgement,
@@ -71,9 +70,11 @@ def _record_password_reset_audit(
     course_num: str | None = None,
     backup_email: str | None = None,
     user: User | None = None,
+    purpose: str | None = None,
     commit: bool = True,
 ):
     operation = "申請密碼重設" if action.endswith(".request") else "設定新密碼"
+    role_label = "管理員" if user is not None and user.role == "admin" else "學生"
     entry = log_actor_action(
         db,
         action,
@@ -84,9 +85,10 @@ def _record_password_reset_audit(
         target_type="user",
         target_id=user.id if user else None,
         target_label=user.student_id if user else (student_id or "未識別"),
-        summary=f"學生{operation}：{student_id or '未識別'}",
+        summary=f"{role_label}{operation}：{student_id or '未識別'}",
         details={
             "reason": reason,
+            "purpose": purpose,
             "submitted_course_num": course_num,
             "submitted_backup_email": backup_email,
         },
@@ -210,7 +212,11 @@ async def request_password_reset(
 
     now = taipei_now()
     user_cutoff = now - timedelta(hours=24)
+    # Only self-service requests count; links sent by administrators must not
+    # use up a student's (or a shared campus NAT address's) request quota.
+    self_service = PasswordResetToken.issued_by_admin_id.is_(None)
     if db.query(PasswordResetToken).filter(
+        self_service,
         PasswordResetToken.user_id == user.id,
         PasswordResetToken.created_at >= user_cutoff,
     ).count() >= settings.PASSWORD_RESET_USER_DAILY_LIMIT:
@@ -223,6 +229,7 @@ async def request_password_reset(
         )
         return _RESET_REQUEST_RESPONSE
     if client_ip and db.query(PasswordResetToken).filter(
+        self_service,
         PasswordResetToken.request_ip == client_ip,
         PasswordResetToken.created_at >= now - timedelta(hours=1),
     ).count() >= settings.PASSWORD_RESET_IP_HOURLY_LIMIT:
@@ -235,32 +242,18 @@ async def request_password_reset(
         )
         return _RESET_REQUEST_RESPONSE
 
-    raw_token = secrets.token_urlsafe(32)
-    db.query(PasswordResetToken).filter(
-        PasswordResetToken.user_id == user.id,
-        PasswordResetToken.used_at.is_(None),
-    ).update({"used_at": now}, synchronize_session=False)
-    reset_token = PasswordResetToken(
-        user_id=user.id,
-        token_hash=_token_hash(raw_token),
-        request_ip=client_ip,
-        created_at=now,
-        expires_at=now + timedelta(hours=settings.PASSWORD_RESET_EXPIRE_HOURS),
+    reset_url, expires_at = issue_password_link(
+        db, user, purpose="reset", request_ip=client_ip, now=now,
     )
-    db.add(reset_token)
     audit_entry = _record_password_reset_audit(
         db, request,
         action="student.password_reset.request", result="success",
         reason="reset_link_created", student_id=user.student_id,
         name=user.name, course_num=user.course_num, backup_email=requested_backup,
-        user=user, commit=False,
+        user=user, purpose="reset", commit=False,
     )
     db.commit()
 
-    reset_url = (
-        f"{settings.PUBLIC_BASE_URL.rstrip('/')}/reset-password?token="
-        f"{quote(raw_token, safe='')}"
-    )
     recipients = [(user.email, True)]
     # A reset token may only go to addresses already associated with the account.
     # The request form's backup address is untrusted input: when no backup is
@@ -279,6 +272,7 @@ async def request_password_reset(
                 recipient,
                 user.name,
                 reset_url,
+                expires_at,
                 requested_backup,
                 is_system_email,
             )
@@ -337,22 +331,24 @@ def confirm_password_reset(
             student_id=audit_user.student_id if audit_user else "未識別",
             name=audit_user.name if audit_user else None,
             course_num=audit_user.course_num if audit_user else None,
-            user=audit_user,
+            user=audit_user, purpose=reset_token.purpose if reset_token else None,
         )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="重設連結無效、已使用或已過期，請重新申請。",
         )
     user = db.query(User).filter(User.id == reset_token.user_id).with_for_update().first()
-    if not user or not user.is_active or user.role != "student":
+    # Self-service requests are student-only, so an admin can only hold a link
+    # that a privileged administrator sent to the account's registered address.
+    if not user or not user.is_active or user.role not in ("student", "admin"):
         _record_password_reset_audit(
             db, request,
             action="student.password_reset.confirm", result="failure",
-            reason="user_inactive_or_not_student",
+            reason="user_inactive_or_unsupported_role",
             student_id=user.student_id if user else "未識別",
             name=user.name if user else None,
             course_num=user.course_num if user else None,
-            user=user,
+            user=user, purpose=reset_token.purpose,
         )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -376,9 +372,12 @@ def confirm_password_reset(
         db, request,
         action="student.password_reset.confirm", result="success",
         reason="password_changed", student_id=user.student_id,
-        name=user.name, course_num=user.course_num, user=user, commit=False,
+        name=user.name, course_num=user.course_num, user=user,
+        purpose=reset_token.purpose, commit=False,
     )
     db.commit()
+    if reset_token.purpose == "setup":
+        return {"message": "密碼設定完成，請使用學號與新密碼登入。"}
     return {"message": "密碼已重設，請使用新密碼登入。"}
 
 

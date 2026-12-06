@@ -146,6 +146,7 @@ async function seedPresets() {
 }
 
 async function sendDueReminders() {
+  if (!confirm('將寄提醒信給「72 小時內截止、尚未繳交」的所有學生，已提醒過的也會再寄一次。確定寄送？')) return;
   const btn = document.getElementById('btnSendReminders');
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>寄送中...';

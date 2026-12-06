@@ -108,7 +108,8 @@ class Settings(BaseSettings):
     # Login throttling (per source IP, independent of per-account lockout)
     LOGIN_IP_WINDOW_MINUTES: int = 15
     LOGIN_IP_MAX_FAILURES: int = 30
-    PASSWORD_RESET_EXPIRE_HOURS: int = 72
+    PASSWORD_RESET_EXPIRE_HOURS: int = 24
+    ACCOUNT_SETUP_EXPIRE_HOURS: int = 168
     PASSWORD_RESET_USER_DAILY_LIMIT: int = 3
     PASSWORD_RESET_IP_HOURLY_LIMIT: int = 10
 

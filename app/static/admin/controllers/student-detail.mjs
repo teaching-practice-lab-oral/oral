@@ -688,21 +688,21 @@ const pathParts = window.location.pathname.split('/');
         const res = await fetch(`/api/admin/audio-url?key=${encodeURIComponent(key)}`, { headers: authHeaders() });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
-          container.innerHTML = `<span class="text-danger small"><i class="bi bi-exclamation-circle me-1"></i>${err.detail || '音訊載入失敗'}</span>`;
+          container.innerHTML = `<span class="text-danger small"><i class="bi bi-exclamation-circle me-1"></i>${escHtml(err.detail || '音訊載入失敗')}</span>`;
           return;
         }
         const data = await res.json();
         const mimeType = key.endsWith('.webm') ? 'audio/webm' : 'audio/mpeg';
         container.innerHTML = `
           <audio controls class="w-100 mt-1">
-            <source src="${escHtml(data.url)}" type="${mimeType}">
+            <source src="${escAttr(data.url)}" type="${mimeType}">
             您的瀏覽器不支援音訊播放。
           </audio>
-          <a href="${escHtml(data.url)}" target="_blank" class="btn btn-outline-secondary mt-2">
+          <a href="${escAttr(data.url)}" target="_blank" class="btn btn-outline-secondary mt-2">
             <i class="bi bi-download me-1"></i>下載音訊
           </a>`;
       } catch (e) {
-        container.innerHTML = `<span class="text-danger small"><i class="bi bi-exclamation-circle me-1"></i>音訊載入失敗：${e.message}</span>`;
+        container.innerHTML = `<span class="text-danger small"><i class="bi bi-exclamation-circle me-1"></i>音訊載入失敗：${escHtml(e.message)}</span>`;
       }
     }
 

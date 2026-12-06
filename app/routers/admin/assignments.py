@@ -148,13 +148,15 @@ async def send_due_reminders(
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    """Manually trigger the same 72h-before-due reminder scan the scheduler runs.
+    """Manually re-send the 72h-before-due reminder.
 
-    Counts who needs reminding up front (fast, DB-only) and sends in the background so
-    the request doesn't block on SMTP. The dedup table makes this safe to click anytime.
+    Unlike the hourly scheduler (one reminder per student per assignment), the manual
+    button re-sends to every student who still hasn't submitted, even if already
+    reminded. Counts targets up front (fast, DB-only) and sends in the background so
+    the request doesn't block on SMTP.
     """
     ensure_privileged_admin(admin, "只有指定管理員可寄送截止提醒")
-    targets = reminders.find_due_soon_targets(db)
+    targets = reminders.find_due_soon_targets(db, include_reminded=True)
     log_admin_action(
         db,
         admin,
@@ -162,13 +164,17 @@ async def send_due_reminders(
         request=request,
         target_type="reminder_job",
         target_label="due-soon-reminders",
-        summary=f"手動觸發到期提醒掃描，共 {len(targets)} 筆待寄送",
+        summary=f"手動寄送到期提醒，共 {len(targets)} 筆",
         details={"pending": len(targets)},
     )
     db.commit()
     if targets:
-        asyncio.create_task(reminders.deliver_reminders(targets))
-    return {"pending": len(targets), "message": f"找到 {len(targets)} 位待提醒學生，已在背景寄送。" if targets else "目前沒有需要提醒的學生（無 72 小時內截止且未完成的作業）。"}
+        asyncio.create_task(reminders.deliver_reminders(targets, force=True))
+        titles = "、".join(dict.fromkeys(t["title"] for t in targets))
+        message = f"已在背景寄送提醒給 {len(targets)} 位尚未繳交的學生（{titles}）。"
+    else:
+        message = "目前沒有需要提醒的學生：72 小時內截止的作業都已繳交，或沒有 72 小時內截止的作業。"
+    return {"pending": len(targets), "message": message}
 
 
 @router.post("/assignments/seed-presets")

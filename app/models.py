@@ -50,6 +50,7 @@ class User(Base):
     password_reset_tokens = relationship(
         "PasswordResetToken",
         back_populates="user",
+        foreign_keys="PasswordResetToken.user_id",
         cascade="all, delete-orphan",
     )
 
@@ -679,11 +680,16 @@ class PasswordResetToken(Base):
     created_at = Column(DateTime, default=taipei_now, server_default=func.now(), nullable=False, index=True)
     expires_at = Column(DateTime, nullable=False, index=True)
     used_at = Column(DateTime, nullable=True)
+    # 'reset' = change an existing password; 'setup' = first password for a new account.
+    purpose = Column(String(16), nullable=False, default="reset", server_default="reset")
+    # NULL means the student requested it; otherwise the administrator who sent it.
+    issued_by_admin_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
-    user = relationship("User", back_populates="password_reset_tokens")
+    user = relationship("User", back_populates="password_reset_tokens", foreign_keys=[user_id])
 
     __table_args__ = (
         CheckConstraint("expires_at >= created_at", name="ck_password_reset_tokens_expires_after_created"),
+        CheckConstraint("purpose IN ('reset', 'setup')", name="ck_password_reset_tokens_purpose"),
         Index("ix_password_reset_tokens_user_created", "user_id", created_at.desc()),
         Index("ix_password_reset_tokens_ip_created", "request_ip", created_at.desc()),
     )

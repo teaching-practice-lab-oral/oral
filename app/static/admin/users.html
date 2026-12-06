@@ -107,19 +107,6 @@
               <label class="form-label fw-semibold">班級（課號）</label>
               <input class="form-control" id="newClassName" maxlength="64" placeholder="例：A1234" />
             </div>
-            <div class="mb-3">
-              <label class="form-label fw-semibold">密碼 <span class="text-danger">*</span></label>
-              <div class="input-group">
-                <input type="password" class="form-control" id="newPassword" minlength="8" maxlength="128" required autocomplete="new-password" readonly data-action-focus="clearReadonlyAttr" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" />
-                <button class="btn btn-outline-secondary" type="button" data-action="fillRandomCreatePassword">
-                  <i class="bi bi-shuffle me-1"></i>隨機產生
-                </button>
-                <button class="btn btn-outline-secondary" type="button" data-action="togglePasswordVisibility" data-args='["newPassword"]' title="顯示密碼" aria-label="顯示密碼">
-                  <i class="bi bi-eye me-1"></i><span>顯示</span>
-                </button>
-              </div>
-              <div class="form-text">建立完成後會自動把這組密碼寄送到使用者信箱。</div>
-            </div>
             <div class="mb-1">
               <label class="form-label fw-semibold">角色</label>
               <select class="form-select" id="newRole" data-action-change="toggleCreateBackupEmailAvailability">
@@ -127,6 +114,7 @@
                 <option value="admin">管理員</option>
               </select>
             </div>
+            <div class="form-text mt-3">建立後，系統會寄送密碼設定連結到使用者信箱（7 天內有效），由使用者自行設定密碼。</div>
           </form>
         </div>
         <div class="modal-footer border-0">
@@ -219,7 +207,7 @@
         <div class="modal-body">
           <div id="importResultSummary" class="alert alert-success mb-3"></div>
           <div id="importResultErrors" class="alert alert-warning d-none mb-3"></div>
-          <p class="text-muted small mb-2">以下使用者已成功建立，請確認後寄出帳號信件。密碼僅顯示一次，請妥善記錄。</p>
+          <p class="text-muted small mb-2">以下使用者已成功建立，確認後寄出帳號設定信。學生會收到密碼設定連結（7 天內有效），由本人設定密碼。</p>
           <div class="table-responsive">
             <table class="table table-bordered table-sm mb-0" id="importResultTable">
               <thead class="table-light">
@@ -229,7 +217,6 @@
                   <th>電子郵件</th>
                   <th>課號</th>
                   <th>備用信箱</th>
-                  <th>初始密碼</th>
                 </tr>
               </thead>
               <tbody id="importResultBody"></tbody>
@@ -249,45 +236,35 @@
         </div>
         <div class="modal-footer border-0">
           <button class="btn btn-light" data-bs-dismiss="modal" data-action="loadUsers">關閉</button>
-          <button class="btn btn-outline-success" id="exportXlsxBtn" data-action="exportImportedXlsx">
-            <i class="bi bi-file-earmark-excel me-1"></i>匯出 XLSX
-          </button>
           <button class="btn btn-primary" id="sendEmailsBtn" data-action="sendImportEmails">
             <span id="sendEmailSpinner" class="spinner-border spinner-border-sm d-none me-2"></span>
-            <i class="bi bi-envelope me-1"></i><span id="sendEmailsBtnLabel">寄出帳號信件</span>
+            <i class="bi bi-envelope me-1"></i><span id="sendEmailsBtnLabel">寄出帳號設定信</span>
           </button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- 重設密碼 Modal -->
+  <!-- 寄送密碼設定連結 Modal -->
   <div class="modal fade" id="resetPwModal" tabindex="-1">
     <div class="modal-dialog">
       <div class="modal-content border-0 shadow">
         <div class="modal-header border-0 pb-0">
-          <h5 class="modal-title fw-bold"><i class="bi bi-key me-2 text-warning"></i>重設密碼</h5>
+          <h5 class="modal-title fw-bold"><i class="bi bi-key me-2 text-warning"></i>寄送密碼設定連結</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
         </div>
         <div class="modal-body pt-2">
           <div id="resetAlert" class="alert d-none"></div>
-          <p class="text-muted small mb-3">重設密碼對象：<strong class="text-dark" id="resetUserName"></strong></p>
-          <div class="input-group mb-2">
-            <input type="password" class="form-control" id="newResetPassword" minlength="8" maxlength="128" placeholder="請輸入新密碼" autocomplete="new-password" readonly data-action-focus="clearReadonlyAttr" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" />
-            <button class="btn btn-outline-secondary" type="button" data-action="fillRandomResetPassword">
-              <i class="bi bi-shuffle me-1"></i>隨機產生
-            </button>
-            <button class="btn btn-outline-secondary" type="button" data-action="togglePasswordVisibility" data-args='["newResetPassword"]' title="顯示密碼" aria-label="顯示密碼">
-              <i class="bi bi-eye me-1"></i><span>顯示</span>
-            </button>
-          </div>
-          <input type="password" class="form-control" id="resetAdminPassword" maxlength="256" placeholder="請輸入您自己的管理員密碼以確認" autocomplete="off" readonly data-action-focus="clearReadonlyAttr" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" />
+          <p class="text-muted small mb-2">對象：<strong class="text-dark" id="resetUserName"></strong></p>
+          <p class="text-muted small mb-3">系統會寄送一次性連結到對方的主信箱與備用信箱。已設定過密碼的帳號，連結 24 小時內有效，對方設定新密碼前，目前的密碼仍可使用；尚未設定密碼的帳號，連結 7 天內有效。</p>
+          <label class="form-label fw-semibold" for="resetAdminPassword">請輸入您的管理員密碼以確認</label>
+          <input type="password" class="form-control" id="resetAdminPassword" maxlength="256" placeholder="管理員密碼" autocomplete="off" readonly data-action-focus="clearReadonlyAttr" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" />
         </div>
         <div class="modal-footer border-0">
           <button class="btn btn-light" data-bs-dismiss="modal">取消</button>
           <button class="btn btn-warning" id="resetPwBtn" data-action="doReset">
             <span id="resetPwSpinner" class="spinner-border spinner-border-sm d-none me-2"></span>
-            <i class="bi bi-key me-1"></i><span id="resetPwBtnLabel">重設密碼</span>
+            <i class="bi bi-envelope me-1"></i><span id="resetPwBtnLabel">寄送連結</span>
           </button>
         </div>
       </div>
@@ -343,26 +320,6 @@
     let allUsers = [];
     let resetUserId = null;
     let editClassUserId = null;
-    const PASSWORD_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
-
-    function generateRandomPassword(length=12) {
-      const values = new Uint32Array(length);
-      window.crypto.getRandomValues(values);
-      let password = '';
-      for (let i = 0; i < values.length; i++) {
-        password += PASSWORD_ALPHABET[values[i] % PASSWORD_ALPHABET.length];
-      }
-      return password;
-    }
-
-    function fillRandomCreatePassword() {
-      document.getElementById('newPassword').value = generateRandomPassword();
-    }
-
-    function fillRandomResetPassword() {
-      document.getElementById('newResetPassword').value = generateRandomPassword();
-    }
-
     function getCurrentAdminId() {
       return Number(sessionStorage.getItem('userId') || '0');
     }
@@ -421,7 +378,7 @@
 
     function getResetRestrictionReason(user) {
       if (user.role === 'admin' && user.id !== getCurrentAdminId() && !isPrivilegedAdmin()) return '只有指定管理員可管理管理員帳號';
-      if (isProtectedAdminUser(user) && user.id !== getCurrentAdminId()) return '不可直接重設受保護管理員的密碼';
+      if (isProtectedAdminUser(user) && user.id !== getCurrentAdminId()) return '不可替受保護管理員寄送密碼設定連結';
       return '';
     }
 
@@ -429,18 +386,6 @@
       if (user.role === 'admin' && !isPrivilegedAdmin()) return '只有指定管理員可管理管理員帳號';
       if (isProtectedAdminUser(user)) return '受保護管理員不可被指定課號';
       return '';
-    }
-
-    function togglePasswordVisibility(inputId) {
-      const input = document.getElementById(inputId);
-      if (!input) return;
-      const isHidden = input.type === 'password';
-      input.type = isHidden ? 'text' : 'password';
-      this.title = isHidden ? '隱藏密碼' : '顯示密碼';
-      this.setAttribute('aria-label', this.title);
-      this.innerHTML = isHidden
-        ? '<i class="bi bi-eye-slash me-1"></i><span>隱藏</span>'
-        : '<i class="bi bi-eye me-1"></i><span>顯示</span>';
     }
 
     async function loadClasses() {
@@ -532,10 +477,10 @@
                 <i class="bi bi-envelope-at"></i>
               </button>`;
           const resetButton = canReset
-            ? `<button class="btn btn-outline-warning btn-sm" data-action="openResetH" data-id="${u.id}" data-name="${escAttr(u.name)}" title="重設密碼">
+            ? `<button class="btn btn-outline-warning btn-sm" data-action="openResetH" data-id="${u.id}" data-name="${escAttr(u.name)}" title="寄送密碼設定連結">
                 <i class="bi bi-key"></i>
               </button>`
-            : `<button class="btn btn-outline-secondary btn-sm" disabled title="${escAttr(resetReason || '無法重設密碼')}">
+            : `<button class="btn btn-outline-secondary btn-sm" disabled title="${escAttr(resetReason || '無法寄送密碼設定連結')}">
                 <i class="bi bi-key"></i>
               </button>`;
           const deleteButton = canDelete
@@ -597,7 +542,6 @@
         email: document.getElementById('newEmail').value.trim(),
         backup_email: document.getElementById('newBackupEmail').value.trim() || null,
         course_num: document.getElementById('newClassName').value.trim() || null,
-        password: document.getElementById('newPassword').value,
         role: document.getElementById('newRole').value,
       };
       btn.disabled = true;
@@ -687,7 +631,6 @@
     }
 
     let pendingImportUsers = [];
-    let importedForExport = [];  // kept for XLSX export even after emails are sent
 
     async function importUsers() {
       const file = document.getElementById('importFile').files[0];
@@ -706,7 +649,6 @@
       bootstrap.Modal.getInstance(document.getElementById('importModal')).hide();
 
       pendingImportUsers = data.imported_users || [];
-      importedForExport = (data.imported_users || []).slice();
       const summary = document.getElementById('importResultSummary');
       summary.innerHTML = `<i class="bi bi-check-circle me-2"></i>匯入完成：成功建立 <strong>${data.created}</strong> 筆，略過 <strong>${data.skipped}</strong> 筆。`;
 
@@ -727,44 +669,18 @@
             <td class="text-muted small">${escHtml(u.email)}</td>
             <td>${u.course_num ? `<span class="badge bg-info">${escHtml(u.course_num)}</span>` : '<span class="text-muted">—</span>'}</td>
             <td class="text-muted small">${u.backup_email ? escHtml(u.backup_email) : '—'}</td>
-            <td><code class="text-danger fw-bold">${escHtml(u.password)}</code></td>
           </tr>`).join('');
         document.getElementById('sendEmailsBtn').classList.remove('d-none');
-        document.getElementById('exportXlsxBtn').classList.remove('d-none');
       } else {
-        tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">無新增使用者</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">無新增使用者</td></tr>';
         document.getElementById('sendEmailsBtn').classList.add('d-none');
-        document.getElementById('exportXlsxBtn').classList.add('d-none');
       }
+      document.getElementById('sendEmailsBtnLabel').textContent = '寄出帳號設定信';
+      document.getElementById('sendEmailProgressWrap').classList.add('d-none');
 
       document.getElementById('sendEmailAlert').className = 'alert d-none';
       document.getElementById('importFile').value = '';
       new bootstrap.Modal(document.getElementById('importResultModal')).show();
-    }
-
-    async function exportImportedXlsx() {
-      if (!importedForExport.length) { showAlert('sendEmailAlert', '沒有可匯出的帳號資料，請先匯入。', 'warning'); return; }
-      const btn = document.getElementById('exportXlsxBtn');
-      btn.disabled = true;
-      try {
-        const res = await fetch('/api/admin/users/export-batch-xlsx', {
-          method: 'POST', headers: authHeaders(), body: JSON.stringify({ users: importedForExport })
-        });
-        if (!res.ok) { showAlert('sendEmailAlert', '匯出失敗，請稍後再試。', 'danger'); return; }
-        const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'imported_accounts.xlsx';
-        document.body.appendChild(a);   // Firefox needs the anchor in the DOM
-        a.click();
-        document.body.removeChild(a);
-        setTimeout(() => URL.revokeObjectURL(url), 1000);  // revoke late so the download isn't aborted
-      } catch (e) {
-        showAlert('sendEmailAlert', '匯出時發生錯誤：' + (e && e.message ? e.message : e), 'danger');
-      } finally {
-        btn.disabled = false;
-      }
     }
 
     function updateSendProgress(sent, failed, total) {
@@ -787,11 +703,11 @@
       spinner.classList.remove('d-none');
       alertEl.className = 'alert d-none';
 
-      // Snapshot the batch being sent so we can map failed emails back to user rows for retry.
+      // Snapshot the batch being sent so failed user IDs can be mapped back to rows for retry.
       const batch = pendingImportUsers.slice();
 
       const res = await fetch('/api/admin/users/send-import-emails', {
-        method: 'POST', headers: authHeaders(), body: JSON.stringify({ users: batch })
+        method: 'POST', headers: authHeaders(), body: JSON.stringify({ user_ids: batch.map(u => u.user_id) })
       });
       const data = await res.json();
       if (!res.ok) {
@@ -835,10 +751,10 @@
         btn.disabled = false;
         spinner.classList.add('d-none');
         const failedEmails = st.details?.failed_emails || [];
-        const failedSet = new Set(failedEmails);
+        const failedSet = new Set(st.details?.failed_user_ids || []);
         if (failedSet.size) {
           // Keep only the failed users so the admin can retry just those.
-          pendingImportUsers = batch.filter(u => failedSet.has(u.email));
+          pendingImportUsers = batch.filter(u => failedSet.has(u.user_id));
           document.getElementById('sendEmailsBtnLabel').textContent = `重寄失敗 (${pendingImportUsers.length})`;
           alertEl.className = 'alert alert-warning mt-3';
           alertEl.innerHTML = `<i class="bi bi-exclamation-triangle me-2"></i>已寄出 <strong>${st.succeeded}</strong> 封，失敗 <strong>${st.failed}</strong> 封：` +
@@ -857,7 +773,6 @@
     function openReset(userId, name) {
       resetUserId = userId;
       document.getElementById('resetUserName').textContent = name;
-      document.getElementById('newResetPassword').value = '';
       document.getElementById('resetAdminPassword').value = '';
       document.getElementById('resetAlert').className = 'alert d-none';
       new bootstrap.Modal(document.getElementById('resetPwModal')).show();
@@ -867,21 +782,19 @@
       const btn = document.getElementById('resetPwBtn');
       const spinner = document.getElementById('resetPwSpinner');
       if (btn.disabled) return;
-      const pw = document.getElementById('newResetPassword').value;
       const adminPw = document.getElementById('resetAdminPassword').value;
-      if (!pw) { showAlert('resetAlert', '請輸入新密碼'); return; }
       if (!adminPw) { showAlert('resetAlert', '請輸入您的管理員密碼以確認'); return; }
       btn.disabled = true;
       spinner.classList.remove('d-none');
       try {
-        const res = await fetch(`/api/admin/users/${resetUserId}/reset-password`, {
-          method: 'POST', headers: authHeaders(), body: JSON.stringify({ new_password: pw, admin_password: adminPw })
+        const res = await fetch(`/api/admin/users/${resetUserId}/send-password-link`, {
+          method: 'POST', headers: authHeaders(), body: JSON.stringify({ admin_password: adminPw })
         });
         const data = await res.json().catch(() => ({}));
-        if (res.status === 403) { showAlert('resetAlert', data.detail || '無法重設密碼'); return; }
+        if (res.status === 403) { showAlert('resetAlert', data.detail || '無法寄送密碼設定連結'); return; }
         if (!res.ok) { showAlert('resetAlert', data.detail || '發生錯誤'); return; }
         bootstrap.Modal.getInstance(document.getElementById('resetPwModal')).hide();
-        showAlert('alertBox', data.message || '密碼已重設。', data.email_sent === false ? 'warning' : 'success');
+        showAlert('alertBox', data.message || '已寄送密碼設定連結。', data.email_sent === false ? 'warning' : 'success');
       } catch (e) {
         showAlert('resetAlert', '發生錯誤：' + (e && e.message ? e.message : e));
       } finally {

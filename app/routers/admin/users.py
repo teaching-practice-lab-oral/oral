@@ -1,32 +1,28 @@
 import asyncio
 import io
 import logging
-import secrets
-import string
 import uuid
-from datetime import timedelta
 from zipfile import BadZipFile, ZipFile
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, File, Path, Query, Request
-from fastapi.responses import StreamingResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 import openpyxl
 from openpyxl.utils.exceptions import InvalidFileException
 
-from app.auth import get_current_admin, verify_admin_password_or_raise, hash_password
+from app.auth import get_current_admin, verify_admin_password_or_raise
 from app.config import settings
 from app.database import get_db, SessionLocal
 from app.models import (
     User, Assignment, Submission, ApiUsageLog, CostlyActionUsageLog, LoginEvent, ActiveSession,
-    StudentPresence, EmailJob, AssignmentReminder,
+    EmailJob, AssignmentReminder,
 )
 from app.schemas import (
     UserCreate, UserUpdate, UserResponse, UserListResponse,
     AdminDashboardStats,
     ImportSummary, ImportedUserDetail, SendImportEmailsRequest,
-    ResetPasswordRequest, DeleteConfirmRequest,
+    SendPasswordLinkRequest, DeleteConfirmRequest,
     DeliveryJobStartResponse, DeliveryJobStatusResponse, UserMailActionResponse,
 )
 from app.services import mail
@@ -41,10 +37,10 @@ from app.services.admin_scope import (
     is_privileged_admin,
     normalize_course_num,
 )
-from app.services.xlsx import append_xlsx_row
-from app.services.import_credentials import (
-    issue_import_credential_proof,
-    verify_import_credential_proof,
+from app.services.password_links import (
+    issue_password_link,
+    link_purpose_for,
+    unusable_password_hash,
 )
 from app.services.input_validator import normalize_http_text, normalize_user_text
 from app.services.submission_assets import (
@@ -73,11 +69,6 @@ _active_import_admin_ids: set[int] = set()
 _IMPORT_ADVISORY_LOCK_KEY = 7_681_000_001
 
 
-def _generate_password(length: int = 8) -> str:
-    alphabet = string.ascii_letters + string.digits
-    return "".join(secrets.choice(alphabet) for _ in range(length))
-
-
 def _validate_xlsx_archive(content: bytes) -> None:
     """Bound XLSX ZIP expansion before openpyxl reads shared strings/XML."""
     try:
@@ -103,11 +94,6 @@ def _validate_xlsx_dimensions(ws) -> None:
             status_code=400,
             detail=f"XLSX 僅可使用 A:E 欄，且一次最多匯入 {MAX_IMPORT_ROWS} 筆學生資料。",
         )
-
-
-def _append_xlsx_text_row(ws, values: list[object]) -> None:
-    """Write external values as literal strings, never spreadsheet formulas."""
-    append_xlsx_row(ws, values, force_text=True)
 
 
 def _acquire_cross_worker_import_lock(db: Session):
@@ -164,40 +150,33 @@ def _ensure_protected_admin_course_num(user: User, course_num: str | None) -> No
         raise HTTPException(status_code=403, detail="受保護管理員不可被指定課號")
 
 
-def _validate_imported_user_batch(
-    users: list[ImportedUserDetail],
+def _validate_setup_link_batch(
+    user_ids: list[int],
     admin: User,
     db: Session,
-) -> list[ImportedUserDetail]:
-    """Bind client-held import credentials back to real, recent users in scope."""
-    user_ids = [item.user_id for item in users]
+) -> list[User]:
+    """Accept only in-scope students who have not yet set their own password."""
     if len(set(user_ids)) != len(user_ids):
-        raise HTTPException(status_code=400, detail="匯入帳號清單包含重複使用者")
+        raise HTTPException(status_code=400, detail="帳號清單包含重複使用者")
 
     rows = db.query(User).filter(User.id.in_(user_ids)).all()
     rows_by_id = {row.id: row for row in rows}
-    cutoff = taipei_now() - timedelta(hours=24)
-    validated: list[ImportedUserDetail] = []
-    for item in users:
-        user = rows_by_id.get(item.user_id)
+    validated: list[User] = []
+    for user_id in user_ids:
+        user = rows_by_id.get(user_id)
         if user is None:
-            raise HTTPException(status_code=404, detail=f"找不到使用者：{item.user_id}")
+            raise HTTPException(status_code=404, detail=f"找不到使用者：{user_id}")
         ensure_admin_can_access_user(admin, user)
         if user.role != "student":
-            raise HTTPException(status_code=400, detail="匯入帳號清單只能包含學生帳號")
-        if user.created_at < cutoff or not user.must_change_password:
-            raise HTTPException(status_code=400, detail="匯入帳號憑證已過期，請重新匯入或重設密碼")
-        if not verify_import_credential_proof(item.user_id, item.password, item.credential_proof):
-            raise HTTPException(status_code=400, detail="匯入帳號憑證驗證失敗，請重新匯入")
-        if (
-            user.student_id != item.student_id
-            or user.name != item.name
-            or user.email != str(item.email)
-            or (user.backup_email or "") != (str(item.backup_email) if item.backup_email else "")
-            or normalize_course_num(user.course_num) != normalize_course_num(item.course_num)
-        ):
-            raise HTTPException(status_code=400, detail="匯入帳號清單與伺服器資料不一致，請重新整理後再試")
-        validated.append(item)
+            raise HTTPException(status_code=400, detail="帳號清單只能包含學生帳號")
+        if not user.is_active:
+            raise HTTPException(status_code=400, detail=f"帳號已停用：{user.student_id}")
+        if not user.must_change_password:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{user.student_id} 已設定過密碼，請改用使用者列表的「寄送密碼設定連結」",
+            )
+        validated.append(user)
     return validated
 
 
@@ -326,7 +305,7 @@ async def create_user(
         name=payload.name,
         email=str(payload.email),
         backup_email=str(payload.backup_email) if payload.backup_email else None,
-        hashed_password=hash_password(payload.password),
+        hashed_password=await asyncio.to_thread(unusable_password_hash),
         role=payload.role,
         course_num=payload.course_num or None,
         is_active=True,
@@ -346,19 +325,21 @@ async def create_user(
         after=snapshot_user(user),
         summary=f"建立 {user.role} 帳號 {user.student_id}",
     )
+    setup_url, expires_at = issue_password_link(db, user, purpose="setup", issued_by=admin)
     db.commit()
     db.refresh(user)
     try:
-        await mail.send_password_email(
-            user.email, user.name, user.student_id, payload.password, user.backup_email,
+        await mail.send_account_setup_link(
+            user.email, user.name, user.student_id, setup_url, expires_at,
+            user.backup_email, user.role,
         )
     except Exception:
-        logger.exception("Failed to send account email to user id=%s", user.id)
+        logger.exception("Failed to send account setup link to user id=%s", user.id)
         return UserMailActionResponse(
-            message="使用者已建立，但帳號通知信寄送失敗，請稍後再試或改用重設密碼功能補寄。",
+            message="使用者已建立，但密碼設定連結寄送失敗，請確認信箱後在使用者列表按「寄送密碼設定連結」補寄。",
             email_sent=False,
         )
-    return UserMailActionResponse(message="使用者建立成功，已寄送帳號通知信。")
+    return UserMailActionResponse(message="使用者建立成功，已寄送密碼設定連結。")
 
 
 @router.post("/users/import", response_model=ImportSummary)
@@ -437,13 +418,11 @@ async def import_users(
                         skipped += 1
                         continue
 
-                    password = _generate_password()
                     validated_input = UserCreate(
                         student_id=student_id,
                         name=name,
                         email=email,
                         backup_email=backup_email,
-                        password=password,
                         role="student",
                         course_num=course_num,
                     )
@@ -465,7 +444,7 @@ async def import_users(
 
                     # bcrypt is deliberately off the event-loop thread.  The
                     # module semaphore caps total concurrent import CPU work.
-                    hashed_password = await asyncio.to_thread(hash_password, password)
+                    hashed_password = await asyncio.to_thread(unusable_password_hash)
                     with db.begin_nested():
                         user = User(
                             student_id=student_id,
@@ -486,8 +465,6 @@ async def import_users(
                             name=name,
                             email=email,
                             backup_email=backup_email,
-                            password=password,
-                            credential_proof=issue_import_credential_proof(user.id, password),
                             course_num=course_num,
                         )
                     imported_users.append(imported_detail)
@@ -541,71 +518,81 @@ _EMAIL_RETRY_BACKOFF = 2.0  # seconds, multiplied by attempt number
 _EMAIL_PACE = 0.4           # small gap after each send to ease Outlook rate limits
 
 
-async def _run_email_job(job_id: str, users: list[ImportedUserDetail]) -> None:
-    """Background worker: send every account email, recording progress to EmailJob."""
+async def _run_email_job(job_id: str, user_ids: list[int], admin_id: int) -> None:
+    """Background worker: issue and send every account setup link, recording progress to EmailJob."""
     sem = asyncio.Semaphore(_EMAIL_CONCURRENCY)
     db = SessionLocal()
     sent = 0
     failed_emails: list[str] = []
+    failed_user_ids: list[int] = []
 
     job = db.get(EmailJob, job_id)
     if job is not None:
         job.state = "running"
         db.commit()
 
-    async def _send_one(u: ImportedUserDetail) -> str | None:
+    def _record_progress(*, final: bool = False) -> None:
+        job = db.get(EmailJob, job_id)
+        if job is None:
+            return
+        job.processed = sent + len(failed_user_ids)
+        job.succeeded = sent
+        job.failed = len(failed_user_ids)
+        job.details = {"failed_emails": list(failed_emails), "failed_user_ids": list(failed_user_ids)}
+        if final:
+            job.state = "completed"
+            job.completed_at = taipei_now()
+        db.commit()
+
+    async def _send_one(user_id: int) -> tuple[int, str | None]:
         async with sem:
+            # Issue exactly one link per user; retries resend the same link.
+            # The DB session is only touched here, before any await, so the
+            # concurrent sends never interleave on it.
+            admin = db.get(User, admin_id)
+            user = db.get(User, user_id)
+            if user is None or not user.is_active or not user.must_change_password:
+                return user_id, (user.email if user else str(user_id))
+            email, name, student_id, backup = user.email, user.name, user.student_id, user.backup_email
+            setup_url, expires_at = issue_password_link(db, user, purpose="setup", issued_by=admin)
+            db.commit()
             for attempt in range(1, _EMAIL_MAX_ATTEMPTS + 1):
                 try:
-                    await mail.send_password_email(
-                        str(u.email), u.name, u.student_id, u.password,
-                        str(u.backup_email) if u.backup_email else None,
+                    await mail.send_account_setup_link(
+                        email, name, student_id, setup_url, expires_at, backup,
                     )
                     await asyncio.sleep(_EMAIL_PACE)
-                    return None
+                    return user_id, None
                 except Exception:
                     if attempt < _EMAIL_MAX_ATTEMPTS:
                         await asyncio.sleep(_EMAIL_RETRY_BACKOFF * attempt)
                         continue
                     logger.exception(
-                        "Failed to send account email to %s (student_id=%s) after %d attempts",
-                        u.email, u.student_id, _EMAIL_MAX_ATTEMPTS,
+                        "Failed to send account setup link to %s (student_id=%s) after %d attempts",
+                        email, student_id, _EMAIL_MAX_ATTEMPTS,
                     )
-                    return u.email
-        return u.email
+            return user_id, email
 
     try:
-        tasks = [asyncio.create_task(_send_one(u)) for u in users]
+        tasks = [asyncio.create_task(_send_one(user_id)) for user_id in user_ids]
         for fut in asyncio.as_completed(tasks):
-            failure = await fut
+            user_id, failure = await fut
             if failure:
                 failed_emails.append(failure)
+                failed_user_ids.append(user_id)
             else:
                 sent += 1
-            job = db.get(EmailJob, job_id)
-            if job is not None:
-                job.processed = sent + len(failed_emails)
-                job.succeeded = sent
-                job.failed = len(failed_emails)
-                job.details = {"failed_emails": list(failed_emails)}
-                db.commit()
-        job = db.get(EmailJob, job_id)
-        if job is not None:
-            job.processed = sent + len(failed_emails)
-            job.succeeded = sent
-            job.failed = len(failed_emails)
-            job.details = {"failed_emails": list(failed_emails)}
-            job.state = "completed"
-            job.completed_at = taipei_now()
-            db.commit()
-        logger.info("send-import-emails job %s done: %d sent, %d failed", job_id, sent, len(failed_emails))
+            _record_progress()
+        _record_progress(final=True)
+        logger.info("send-import-emails job %s done: %d sent, %d failed", job_id, sent, len(failed_user_ids))
     except Exception:
         logger.exception("Email job %s crashed", job_id)
         try:
+            db.rollback()
             job = db.get(EmailJob, job_id)
             if job is not None:
                 job.state = "failed"
-                job.error = "帳號通知寄送工作意外中止"
+                job.error = "帳號設定信寄送工作意外中止"
                 job.completed_at = taipei_now()
                 db.commit()
         except Exception:
@@ -621,7 +608,7 @@ async def send_import_emails(
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    users = _validate_imported_user_batch(payload.users, admin, db)
+    users = _validate_setup_link_batch(payload.user_ids, admin, db)
     job_id = uuid.uuid4().hex
     job = EmailJob(
         id=job_id,
@@ -629,7 +616,7 @@ async def send_import_emails(
         created_by_id=admin.id,
         state="queued",
         total=len(users),
-        details={"failed_emails": []},
+        details={"failed_emails": [], "failed_user_ids": []},
     )
     db.add(job)
     db.commit()
@@ -641,7 +628,7 @@ async def send_import_emails(
         target_type="email_job",
         target_id=job_id,
         target_label="import-account-emails",
-        summary=f"啟動匯入帳號通知信寄送，共 {len(users)} 筆",
+        summary=f"啟動匯入帳號設定信寄送，共 {len(users)} 筆",
         details={
             "job_id": job_id,
             "total": len(users),
@@ -651,7 +638,7 @@ async def send_import_emails(
     db.commit()
     # Fire-and-forget: the task keeps the user list in this worker's memory and writes
     # progress to the DB, which the status endpoint reads back (possibly from another worker).
-    asyncio.create_task(_run_email_job(job_id, list(users)))
+    asyncio.create_task(_run_email_job(job_id, [user.id for user in users], admin.id))
     return DeliveryJobStartResponse(job_id=job_id, total=len(users), state="queued")
 
 
@@ -676,55 +663,16 @@ def get_email_job_status(
     )
 
 
-@router.post("/users/export-batch-xlsx")
-async def export_batch_xlsx(
-    payload: SendImportEmailsRequest,
-    request: Request,
-    admin: User = Depends(get_current_admin),
-    db: Session = Depends(get_db),
-):
-    users = _validate_imported_user_batch(payload.users, admin, db)
-    wb = openpyxl.Workbook()
-    ws = wb.active
-    ws.title = "批次建立帳號"
-    ws.append(["學號", "姓名", "電子郵件", "課號", "備用信箱", "初始密碼"])
-    for u in users:
-        _append_xlsx_text_row(ws, [
-            u.student_id, u.name, str(u.email), u.course_num or "",
-            str(u.backup_email) if u.backup_email else "", u.password,
-        ])
-    buf = io.BytesIO()
-    wb.save(buf)
-    buf.seek(0)
-    imported_summary = summarize_imported_users(users)
-    imported_summary["includes_passwords"] = True
-    log_admin_action(
-        db,
-        admin,
-        "admin.user.export_batch_xlsx",
-        request=request,
-        target_type="user_batch_export",
-        target_label="imported_accounts.xlsx",
-        summary=f"匯出匯入帳號 XLSX，共 {len(users)} 筆",
-        details=imported_summary,
-    )
-    db.commit()
-    return StreamingResponse(
-        buf,
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": 'attachment; filename="imported_accounts.xlsx"'},
-    )
-
-
-@router.post("/users/{user_id}/reset-password", response_model=UserMailActionResponse)
-async def reset_password(
+@router.post("/users/{user_id}/send-password-link", response_model=UserMailActionResponse)
+async def send_password_link(
     user_id: int,
-    payload: ResetPasswordRequest,
+    payload: SendPasswordLinkRequest,
     request: Request,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    verify_admin_password_or_raise(admin, payload.admin_password, "重設密碼操作")
+    """Email a one-time link; the account's current password keeps working until replaced."""
+    verify_admin_password_or_raise(admin, payload.admin_password, "寄送密碼設定連結")
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
@@ -732,50 +680,44 @@ async def reset_password(
     if user.role == "admin" and user.id != admin.id:
         ensure_privileged_admin(admin, "只有指定管理員可管理管理員帳號")
     if user.student_id == settings.PROTECTED_ADMIN_STUDENT_ID and user.id != admin.id:
-        raise HTTPException(status_code=403, detail="不可直接重設受保護管理員的密碼")
-    before = snapshot_user(user)
-    user.hashed_password = hash_password(payload.new_password)
-    user.must_change_password = True
-    # Password reset is an account-recovery boundary: every existing browser
-    # session for the target must stop working as part of the same transaction.
-    # The mail send intentionally stays after commit so SMTP failure cannot undo
-    # either the password change or the revocation.
-    if user.role != "admin":
-        user.session_version = (user.session_version or 0) + 1
-    db.query(StudentPresence).filter(StudentPresence.user_id == user.id).delete(
-        synchronize_session=False,
-    )
-    db.query(ActiveSession).filter(ActiveSession.user_id == user.id).delete(
-        synchronize_session=False,
-    )
+        raise HTTPException(status_code=403, detail="不可替受保護管理員寄送密碼設定連結")
+    if not user.is_active:
+        raise HTTPException(status_code=400, detail="帳號已停用，請先啟用後再寄送密碼設定連結")
+    purpose = link_purpose_for(user)
+    link_url, expires_at = issue_password_link(db, user, purpose=purpose, issued_by=admin)
     log_admin_action(
         db,
         admin,
-        "admin.user.reset_password",
+        "admin.user.send_password_link",
         request=request,
         target_type="user",
         target_id=user.id,
         target_label=user.student_id,
-        before=before,
-        after=snapshot_user(user),
-        summary=f"重設使用者密碼：{user.student_id}",
-        details={"email": user.email},
+        summary=f"寄送密碼{'設定' if purpose == 'setup' else '重設'}連結：{user.student_id}",
+        details={"email": user.email, "purpose": purpose, "expires_at": expires_at.isoformat()},
     )
     db.commit()
-    logger.info("Admin %s (id=%s) reset password for user %s (id=%s)", admin.student_id, admin.id, user.student_id, user.id)
-    # Notify the user of their new password. Mail failures must not fail the reset
-    # itself — the password has already been changed and committed above.
+    logger.info(
+        "Admin %s (id=%s) sent a %s password link to user %s (id=%s)",
+        admin.student_id, admin.id, purpose, user.student_id, user.id,
+    )
     try:
-        await mail.send_reset_password_email(
-            user.email, user.name, payload.new_password, user.backup_email,
-        )
+        if purpose == "setup":
+            await mail.send_account_setup_link(
+                user.email, user.name, user.student_id, link_url, expires_at,
+                user.backup_email, user.role,
+            )
+        else:
+            await mail.send_admin_password_reset_link(
+                user.email, user.name, link_url, expires_at, user.backup_email, user.role,
+            )
     except Exception:
-        logger.exception("Failed to send reset-password email to user id=%s", user.id)
+        logger.exception("Failed to send password link to user id=%s", user.id)
         return UserMailActionResponse(
-            message="密碼已重設，但通知信寄送失敗，請確認信箱設定後再協助使用者登入。",
+            message="密碼設定連結寄送失敗，請確認使用者信箱與郵件設定後再試一次。",
             email_sent=False,
         )
-    return UserMailActionResponse(message="密碼重設成功，已寄送通知信。")
+    return UserMailActionResponse(message="已寄送密碼設定連結到使用者信箱。")
 
 
 @router.patch("/users/{user_id}", response_model=UserResponse)

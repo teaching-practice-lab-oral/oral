@@ -78,7 +78,9 @@ def _login_url() -> str:
     return f"{settings.PUBLIC_BASE_URL.rstrip('/')}/"
 
 
-def _email_shell(*, preheader: str, heading: str, name: str, body_inner: str) -> str:
+def _email_shell(
+    *, preheader: str, heading: str, name: str, body_inner: str, honorific: str = "同學",
+) -> str:
     """Wrap message content in the shared branded layout (header band + card + signature)."""
     return f'''<!DOCTYPE html>
 <html lang="zh-Hant">
@@ -110,7 +112,7 @@ def _email_shell(*, preheader: str, heading: str, name: str, body_inner: str) ->
                 </tr>
                 <tr>
                     <td class="email-content" style="padding:32px; font-family:{_FONT}; font-size:15px; line-height:1.7; color:#1f2937;">
-                        <p style="margin:0 0 16px;">親愛的 <strong>{html.escape(name)}</strong> 同學，您好：</p>
+                        <p style="margin:0 0 16px;">親愛的 <strong>{html.escape(name)}</strong> {html.escape(honorific)}，您好：</p>
                         {body_inner}
                     </td>
                 </tr>
@@ -304,48 +306,79 @@ async def send_result_package_email(
     )
 
 
-async def send_password_email(
+def _expiry_label(expires_at: datetime) -> str:
+    return f"{expires_at.strftime('%Y/%m/%d %H:%M')}（台北時間）"
+
+
+def _lifetime_label(hours: int) -> str:
+    if hours >= 48 and hours % 24 == 0:
+        return f"{hours // 24} 天"
+    return f"{hours} 小時"
+
+
+def _honorific(role: str) -> str:
+    return "老師" if role == "admin" else "同學"
+
+
+def _expired_link_hint(role: str) -> str:
+    # Self-service "forgot password" is student-only; admins ask the privileged admin.
+    if role == "admin":
+        return "若連結已過期，請聯繫系統管理員重新寄送。"
+    return "若連結已過期，請到登入頁點選「忘記密碼／重設密碼」重新申請，或聯繫任課教師。"
+
+
+async def send_account_setup_link(
     email: str,
     name: str,
     student_id: str,
-    password: str,
+    setup_url: str,
+    expires_at: datetime,
     backup_email: str | None = None,
-) -> None:
-    body_inner = f'''<p style="margin:0 0 14px;">您的 <strong>{_BRAND}</strong> 帳號已建立完成，以下是您的登入資訊：</p>
-                        {_cred_card([("學號", student_id), ("初始密碼", password)])}
-                        {_cta_button(_login_url(), "立即登入更改密碼")}
-                        <p style="margin:18px 0 0; font-size:14px; color:#6b7280;">為了帳號安全，請於首次登入後盡快修改密碼。若有任何問題，歡迎直接回覆本郵件。</p>'''
+    role: str = "student",
+) -> dict[str, bool]:
+    """New account: the student sets their own first password through a link."""
+    lifetime = _lifetime_label(settings.ACCOUNT_SETUP_EXPIRE_HOURS)
+    body_inner = f'''<p style="margin:0 0 14px;">您的 <strong>{_BRAND}</strong> 帳號已建立。請點選下方按鈕設定登入密碼，設定完成後即可使用學號登入。</p>
+                        {_cred_card([("學號（登入帳號）", student_id), ("連結有效期限", _expiry_label(expires_at))])}
+                        {_cta_button(setup_url, "設定密碼")}
+                        <p style="margin:18px 0 0; font-size:14px; color:#6b7280;">此連結 {lifetime}內有效，且只能使用一次，請勿轉寄給他人。{_expired_link_hint(role)}</p>'''
     html_body = _email_shell(
-        preheader="您的帳號已建立完成，請登入並修改密碼。",
+        preheader=f"請在 {lifetime}內點選連結設定您的登入密碼。",
         heading="帳號建立通知",
         name=name,
         body_inner=body_inner,
+        honorific=_honorific(role),
     )
-    await _send_student_message(
+    return await _send_student_message(
         subject="AI 英語面試練習系統 — 帳號建立通知",
         recipients=student_recipients(email, backup_email),
         body=html_body,
     )
 
 
-async def send_reset_password_email(
+async def send_admin_password_reset_link(
     email: str,
     name: str,
-    new_password: str,
+    reset_url: str,
+    expires_at: datetime,
     backup_email: str | None = None,
-) -> None:
-    body_inner = f'''<p style="margin:0 0 14px;">您在 <strong>{_BRAND}</strong> 的密碼已由管理員重設，新的登入密碼如下：</p>
-                        {_cred_card([("新密碼", new_password)])}
-                        {_cta_button(_login_url(), "立即登入更改密碼")}
-                        <p style="margin:18px 0 0; font-size:14px; color:#6b7280;">為了帳號安全，請於登入後立即修改密碼。若您並未申請重設密碼，請立即聯繫任課教師。</p>'''
+    role: str = "student",
+) -> dict[str, bool]:
+    """Administrator-initiated reset: the current password keeps working until replaced."""
+    lifetime = _lifetime_label(settings.PASSWORD_RESET_EXPIRE_HOURS)
+    body_inner = f'''<p style="margin:0 0 14px;">管理員已為您寄送 <strong>{_BRAND}</strong> 的密碼重設連結。請點選下方按鈕設定新密碼。</p>
+                        {_cred_card([("連結有效期限", _expiry_label(expires_at))])}
+                        {_cta_button(reset_url, "設定新密碼")}
+                        <p style="margin:18px 0 0; font-size:14px; color:#6b7280;">此連結 {lifetime}內有效，且只能使用一次。在您設定新密碼之前，目前的密碼仍可使用；設定完成後，所有裝置上的登入狀態都會失效。{_expired_link_hint(role)}若您並未請管理員協助重設密碼，請立即與管理員聯繫。</p>'''
     html_body = _email_shell(
-        preheader="您的密碼已由管理員重設，請登入並修改密碼。",
-        heading="密碼重設通知",
+        preheader=f"您的密碼重設連結有效期為 {lifetime}。",
+        heading="密碼重設連結",
         name=name,
         body_inner=body_inner,
+        honorific=_honorific(role),
     )
-    await _send_student_message(
-        subject="AI 英語面試練習系統 — 密碼重設通知",
+    return await _send_student_message(
+        subject="AI 英語面試練習系統 — 密碼重設連結",
         recipients=student_recipients(email, backup_email),
         body=html_body,
     )
@@ -355,20 +388,24 @@ async def send_password_reset_link(
     email: str,
     name: str,
     reset_url: str,
+    expires_at: datetime,
     requested_backup_email: str | None = None,
     show_requested_backup_email: bool = False,
 ) -> None:
+    """Student self-service reset link, sent to one registered mailbox."""
     conf = _get_mail_config()
+    lifetime = _lifetime_label(settings.PASSWORD_RESET_EXPIRE_HOURS)
     backup_email_check = ""
     if show_requested_backup_email:
         backup_email_check = f'''<p style="margin:18px 0 8px; font-size:14px; color:#374151;">您在申請時填寫的備用信箱如下，請確認是否正確：</p>
                         {_cred_card([("您填寫的備用信箱", requested_backup_email or "未提供")])}'''
     body_inner = f'''<p style="margin:0 0 14px;">我們收到您重設 <strong>{_BRAND}</strong> 密碼的申請。</p>
+                        {_cred_card([("連結有效期限", _expiry_label(expires_at))])}
                         {_cta_button(reset_url, "設定新密碼")}
                         {backup_email_check}
-                        <p style="margin:18px 0 0; font-size:14px; color:#6b7280;">此連結將於 {settings.PASSWORD_RESET_EXPIRE_HOURS} 小時後失效，且只能使用一次。若您未提出申請，請忽略本信並立即聯繫任課教師。</p>'''
+                        <p style="margin:18px 0 0; font-size:14px; color:#6b7280;">此連結 {lifetime}內有效，且只能使用一次。若您未提出申請，請忽略本信並立即聯繫任課教師。</p>'''
     html_body = _email_shell(
-        preheader=f"您的密碼重設連結有效期為 {settings.PASSWORD_RESET_EXPIRE_HOURS} 小時。",
+        preheader=f"您的密碼重設連結有效期為 {lifetime}。",
         heading="密碼重設連結",
         name=name,
         body_inner=body_inner,

@@ -30,7 +30,8 @@ const turnstileWidget = document.getElementById('turnstileWidget');
 if (token) {
   requestForm.classList.add('d-none');
   confirmForm.classList.remove('d-none');
-  document.getElementById('pageTitle').textContent = '設定新密碼';
+  document.getElementById('pageTitle').textContent = '設定密碼';
+  document.title = '設定密碼 - AI 英語面試練習系統';
 } else if (turnstileWidget && !turnstileWidget.dataset.sitekey) {
   turnstileWidget.classList.add('d-none');
   document.getElementById('requestBtn').disabled = false;
@@ -99,7 +100,9 @@ confirmForm.addEventListener('submit', async (event) => {
     }
     showAlert(data.message, 'success');
     confirmForm.reset();
-    document.getElementById('confirmBtn').classList.add('d-none');
+    confirmForm.classList.add('d-none');
+    document.getElementById('backToLogin').classList.add('d-none');
+    document.getElementById('doneBox').classList.remove('d-none');
   } catch (_) {
     showAlert('網路錯誤，請稍後再試。');
   } finally {

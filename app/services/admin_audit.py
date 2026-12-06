@@ -46,7 +46,7 @@ def summarize_imported_users(users: list[Any], limit: int = 50) -> dict[str, Any
     for user in users[:limit]:
         items.append(
             {
-                "user_id": getattr(user, "user_id", None),
+                "user_id": getattr(user, "user_id", None) or getattr(user, "id", None),
                 "student_id": getattr(user, "student_id", None),
                 "name": getattr(user, "name", None),
                 "email": getattr(user, "email", None),
