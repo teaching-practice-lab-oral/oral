@@ -929,6 +929,17 @@ class LateDeadlineRequest(StrictRequestModel):
     late_deadline: Optional[datetime] = None
 
 
+class ResultBatchRequest(StrictRequestModel):
+    assignment_ids: List[int] = Field(min_length=1, max_length=100)
+
+    @field_validator("assignment_ids")
+    @classmethod
+    def _normalize_assignment_ids(cls, values: List[int]) -> List[int]:
+        if any(value <= 0 for value in values):
+            raise ValueError("assignment_ids 必須為正整數")
+        return sorted(set(values))
+
+
 class BatchLateDeadlineRequest(StrictRequestModel):
     admin_password: str = Field(min_length=1, max_length=256)
     user_ids: List[int] = Field(min_length=1, max_length=500)

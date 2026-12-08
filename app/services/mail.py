@@ -38,6 +38,8 @@ class MailMessage:
     recipients: list[str]
     body: str
     headers: dict[str, str]
+    # (filename, content) pairs; Word reports are the only attachments sent.
+    attachments: tuple[tuple[str, bytes], ...] = ()
 
 
 def _cred_card(rows: list[tuple[str, str]]) -> str:
@@ -173,6 +175,13 @@ async def _send_message(message: MailMessage, conf: SMTPConfig | None = None) ->
         mime[key] = value
     mime.set_content("此信件包含 HTML 內容，請使用支援 HTML 的郵件程式開啟。")
     mime.add_alternative(message.body, subtype="html")
+    for filename, content in message.attachments:
+        mime.add_attachment(
+            content,
+            maintype="application",
+            subtype="vnd.openxmlformats-officedocument.wordprocessingml.document",
+            filename=filename,
+        )
     await aiosmtplib.send(
         mime,
         hostname=conf.hostname,
@@ -253,6 +262,7 @@ async def _deliver_student_message(
     subject: str,
     recipients: list[str],
     body: str,
+    attachments: tuple[tuple[str, bytes], ...] = (),
 ) -> dict[str, bool]:
     """Deliver independently and always return every mailbox result."""
     conf = _get_mail_config()
@@ -263,6 +273,7 @@ async def _deliver_student_message(
             recipients=[recipient],
             body=body,
             headers=_reply_to_headers(),
+            attachments=attachments,
         )
         try:
             await _send_message(message, conf)
@@ -303,6 +314,43 @@ async def send_result_package_email(
         subject=f"{assignment_title} — 學習成果與批改結果",
         recipients=recipients,
         body=html_body,
+    )
+
+
+async def send_result_batch_email(
+    *,
+    recipients: list[str],
+    name: str,
+    assignment_titles: list[str],
+    download_url: str,
+    expires_at: datetime,
+    attachments: tuple[tuple[str, bytes], ...],
+) -> dict[str, bool]:
+    """One email covering several graded assignments."""
+    count = len(assignment_titles)
+    titles = "".join(f"<li>{html.escape(title)}</li>" for title in assignment_titles)
+    report_note = (
+        "Word 報告已附在本信中；含錄音的完整成果包請由下方按鈕下載。"
+        if attachments
+        else "Word 報告與錄音都在完整成果包中，請由下方按鈕下載。"
+    )
+    body_inner = f'''<p style="margin:0 0 14px;">老師已完成以下 {count} 份作業的批改：</p>
+                        <ul style="margin:0 0 16px; padding-left:22px;">{titles}</ul>
+                        <p style="margin:0 0 14px;">{report_note}</p>
+                        {_cred_card([("下載期限", _expiry_label(expires_at))])}
+                        {_cta_button(download_url, "下載完整學習成果包")}
+                        <p style="margin:18px 0 0; font-size:14px; color:#6b7280;">連結在期限內可重複下載，也可以被持有連結的人開啟；請妥善保存，不要轉寄給他人。</p>'''
+    html_body = _email_shell(
+        preheader=f"{count} 份作業的批改結果與學習成果。",
+        heading="學習成果與批改結果",
+        name=name,
+        body_inner=body_inner,
+    )
+    return await _deliver_student_message(
+        subject=f"[職場英文 口語面試] {count} 份作業的學習成果與批改結果",
+        recipients=recipients,
+        body=html_body,
+        attachments=attachments,
     )
 
 

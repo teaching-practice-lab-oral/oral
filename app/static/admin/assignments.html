@@ -52,6 +52,9 @@
                 title="對 72 小時內截止、尚未完成的學生寄送提醒信">
           <i class="bi bi-alarm me-1"></i>寄送截止提醒
         </button>
+        <button class="btn btn-outline-primary" data-action="openResultBatchModal">
+          <i class="bi bi-envelope-paper me-1"></i>寄送作業成果
+        </button>
         <a class="btn btn-primary" href="/admin/create-assignment">
           <i class="bi bi-plus-lg me-1"></i>新增作業
         </a>
@@ -83,6 +86,77 @@
           <button class="btn btn-light" data-bs-dismiss="modal">取消</button>
           <button class="btn btn-danger" data-action="confirmDeleteAssignment">
             <i class="bi bi-trash me-1"></i>確認刪除
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 寄送多份作業成果 Modal -->
+  <div class="modal fade" id="resultBatchModal" tabindex="-1" aria-labelledby="resultBatchTitle">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable maxw-560">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h6 class="modal-title fw-bold" id="resultBatchTitle">
+            <i class="bi bi-envelope-paper me-2 text-primary"></i>寄送作業成果
+          </h6>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
+        </div>
+        <div class="modal-body">
+          <div id="resultBatchSelect">
+            <p class="text-muted small mb-3">
+              每位學生收到一封信，只包含已批改的作業。Word 報告附在信中，含錄音的完整成果包用連結下載，14 天內有效，持有連結者不需登入。
+            </p>
+            <div id="resultBatchRetryNotice" class="alert alert-warning small py-2 d-none">
+              <span id="resultBatchRetryText"></span>
+              <button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-action="showResultBatchRetry">查看</button>
+            </div>
+            <div id="resultBatchOptions" class="border rounded mb-3"></div>
+            <div id="resultBatchSummary" class="small" aria-live="polite"></div>
+          </div>
+
+          <div id="resultBatchProgress" class="d-none">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <strong id="resultBatchProgressTitle">準備中…</strong>
+              <span class="small text-muted" id="resultBatchProgressCount">0 / 0</span>
+            </div>
+            <div class="progress mb-3 progress-h10">
+              <div
+                class="progress-bar progress-bar-striped progress-bar-animated pct-w-0"
+                id="resultBatchProgressBar"
+              ></div>
+            </div>
+            <div class="row g-2 text-center mb-3">
+              <div class="col-4">
+                <div class="border rounded p-2">
+                  <div class="small text-muted">學生成功</div>
+                  <strong class="text-success" id="resultBatchSucceeded">0</strong>
+                </div>
+              </div>
+              <div class="col-4">
+                <div class="border rounded p-2">
+                  <div class="small text-muted">學生失敗</div>
+                  <strong class="text-danger" id="resultBatchFailed">0</strong>
+                </div>
+              </div>
+              <div class="col-4">
+                <div class="border rounded p-2">
+                  <div class="small text-muted">信箱成功</div>
+                  <strong id="resultBatchMailboxes">0</strong>
+                </div>
+              </div>
+            </div>
+            <div id="resultBatchFailures" class="small"></div>
+          </div>
+          <div id="resultBatchError" class="alert alert-danger mt-3 mb-0 d-none"></div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-light" data-bs-dismiss="modal" id="btnCloseResultBatch">取消</button>
+          <button class="btn btn-outline-danger d-none" id="btnRetryResultBatch" data-action="retryResultBatch">
+            <i class="bi bi-arrow-repeat me-1"></i>重寄失敗
+          </button>
+          <button class="btn btn-primary" id="btnConfirmResultBatch" data-action="confirmResultBatch" disabled>
+            <i class="bi bi-send me-1"></i>確認寄送
           </button>
         </div>
       </div>

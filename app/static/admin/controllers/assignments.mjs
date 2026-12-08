@@ -190,6 +190,177 @@ async function confirmDeleteAssignment() {
   loadAssignments();
 }
 
+// ── 寄送多份作業成果 ──────────────────────────────────────────────────────────
+
+let resultBatchOptions = [];
+let resultBatchJobId = null;
+let resultBatchRetryJobId = null;
+let resultBatchPollTimer = null;
+const batchEl = (id) => document.getElementById(id);
+
+batchEl('resultBatchModal').addEventListener('hide.bs.modal', () => {
+  // Stop updating the view; delivery continues on the server.
+  clearTimeout(resultBatchPollTimer);
+  resultBatchJobId = null;
+});
+
+function setResultBatchError(message) {
+  batchEl('resultBatchError').textContent = message || '';
+  batchEl('resultBatchError').classList.toggle('d-none', !message);
+}
+
+async function resultBatchRequest(path, fallback, body) {
+  const res = await fetch(`/api/admin/result-batch${path}`, {
+    method: body ? 'POST' : 'GET',
+    headers: authHeaders(),
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  if (res.status === 401) { redirectAdminToLogin(); throw new Error(fallback); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const detail = data.detail;
+    const error = new Error(typeof detail === 'string' ? detail : detail?.message || fallback);
+    error.jobId = detail?.job_id;
+    throw error;
+  }
+  return data;
+}
+
+function showResultBatchView(progress) {
+  batchEl('resultBatchSelect').classList.toggle('d-none', progress);
+  batchEl('resultBatchProgress').classList.toggle('d-none', !progress);
+  batchEl('btnConfirmResultBatch').classList.toggle('d-none', progress);
+  if (!progress) batchEl('btnRetryResultBatch').classList.add('d-none');
+  batchEl('btnCloseResultBatch').textContent = progress ? '關閉' : '取消';
+}
+
+async function openResultBatchModal() {
+  clearTimeout(resultBatchPollTimer);
+  resultBatchJobId = null;
+  resultBatchOptions = [];
+  setResultBatchError('');
+  showResultBatchView(false);
+  batchEl('resultBatchRetryNotice').classList.add('d-none');
+  batchEl('resultBatchOptions').innerHTML = '<div class="p-3 text-muted small">載入中…</div>';
+  updateResultBatchSummary();
+  bootstrap.Modal.getOrCreateInstance(batchEl('resultBatchModal')).show();
+  try {
+    const data = await resultBatchRequest('/options', '無法載入可寄送的作業');
+    if (data.active_job_id) { await followResultBatch(data.active_job_id); return; }
+    resultBatchOptions = data.assignments;
+    resultBatchRetryJobId = data.retry_job_id;
+    batchEl('resultBatchRetryText').textContent = `上次寄送有 ${data.retryable} 位學生未完整寄達。`;
+    batchEl('resultBatchRetryNotice').classList.toggle('d-none', !data.retry_job_id);
+    batchEl('resultBatchOptions').innerHTML = resultBatchOptions.map((a, index) => {
+      const count = a.eligible_user_ids.length;
+      return `
+        <label class="d-flex align-items-center gap-2 px-3 py-2 ${index ? 'border-top' : ''} ${count ? '' : 'text-muted'}">
+          <input type="checkbox" class="form-check-input mt-0 flex-shrink-0" value="${a.id}"
+                 data-action-change="updateResultBatchSummary" ${count ? '' : 'disabled'} />
+          <span class="flex-grow-1">${escHtml(a.title)}</span>
+          <span class="small text-muted text-nowrap">已批改 ${count} 人</span>
+        </label>`;
+    }).join('') || '<div class="p-3 text-muted small">目前沒有作業</div>';
+  } catch (error) {
+    batchEl('resultBatchOptions').innerHTML = '';
+    setResultBatchError(error.message);
+  }
+}
+
+function selectedResultBatchIds() {
+  return [...batchEl('resultBatchOptions').querySelectorAll('input:checked')].map(el => Number(el.value));
+}
+
+function updateResultBatchSummary() {
+  const ids = selectedResultBatchIds();
+  const chosen = resultBatchOptions.filter(a => ids.includes(a.id));
+  const receivers = new Set(chosen.flatMap(a => a.eligible_user_ids));
+  const missing = new Set(chosen.flatMap(a => a.missing_user_ids));
+  const partial = [...receivers].filter(id => missing.has(id)).length;
+  batchEl('resultBatchSummary').textContent = !ids.length
+    ? '請選擇要寄送的作業。'
+    : `將寄給 ${receivers.size} 位學生${partial ? `，其中 ${partial} 位只會收到部分作業（其餘尚未完成或批改）` : ''}。`;
+  batchEl('btnConfirmResultBatch').disabled = !receivers.size;
+}
+
+function renderResultBatchJob(job) {
+  showResultBatchView(true);
+  const running = ['queued', 'running'].includes(job.state);
+  const { processed, total, succeeded, failed, details } = job;
+  const bar = batchEl('resultBatchProgressBar');
+  bar.style.width = `${total ? Math.round((processed / total) * 100) : 0}%`;
+  bar.classList.toggle('progress-bar-animated', running);
+  bar.classList.toggle('progress-bar-striped', running);
+  bar.classList.toggle('bg-danger', job.state === 'failed');
+  bar.classList.toggle('bg-success', job.state === 'completed' && !failed);
+  batchEl('resultBatchProgressTitle').textContent = running
+    ? '寄送中，可關閉視窗'
+    : job.state === 'failed' ? '寄送中斷' : failed ? '寄送完成，部分失敗' : '全部寄送完成';
+  batchEl('resultBatchProgressCount').textContent = `${processed} / ${total}`;
+  batchEl('resultBatchSucceeded').textContent = succeeded;
+  batchEl('resultBatchFailed').textContent = failed;
+  batchEl('resultBatchMailboxes').textContent = `${details.mailboxes_succeeded} / ${details.mailboxes_total}`;
+  batchEl('resultBatchFailures').innerHTML = (details.failures || []).map(item => `
+    <div class="border-top py-2">
+      <strong>${escHtml(item.name)}（${escHtml(item.student_id)}）</strong>
+      <div>${escHtml(item.error)}</div>
+      <div class="text-muted">${escHtml((item.failed_addresses || []).join('、'))}</div>
+    </div>`).join('');
+  batchEl('btnRetryResultBatch').classList.toggle('d-none', running || (!failed && job.state !== 'failed'));
+  setResultBatchError(job.error);
+}
+
+async function followResultBatch(jobId) {
+  clearTimeout(resultBatchPollTimer);
+  resultBatchJobId = jobId;
+  let running = true;
+  try {
+    const job = await resultBatchRequest(`/${encodeURIComponent(jobId)}`, '無法取得寄送進度');
+    if (resultBatchJobId !== jobId) return;
+    renderResultBatchJob(job);
+    running = ['queued', 'running'].includes(job.state);
+  } catch (error) {
+    if (resultBatchJobId !== jobId) return;
+    setResultBatchError(error.message);
+  }
+  if (running) {
+    resultBatchPollTimer = setTimeout(() => followResultBatch(jobId), 2000);
+  }
+}
+
+function showResultBatchRetry() {
+  if (resultBatchRetryJobId) followResultBatch(resultBatchRetryJobId);
+}
+
+async function confirmResultBatch() {
+  const button = batchEl('btnConfirmResultBatch');
+  button.disabled = true;
+  setResultBatchError('');
+  try {
+    const job = await resultBatchRequest('', '無法開始寄送', { assignment_ids: selectedResultBatchIds() });
+    await followResultBatch(job.job_id);
+  } catch (error) {
+    if (error.jobId) { await followResultBatch(error.jobId); return; }
+    setResultBatchError(error.message);
+    button.disabled = false;
+  }
+}
+
+async function retryResultBatch() {
+  const jobId = resultBatchJobId;
+  const button = batchEl('btnRetryResultBatch');
+  button.disabled = true;
+  setResultBatchError('');
+  try {
+    await resultBatchRequest(`/${encodeURIComponent(jobId)}/retry`, '無法重寄失敗項目', {});
+    await followResultBatch(jobId);
+  } catch (error) {
+    setResultBatchError(error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 loadAssignments();
 const pageParams = new URLSearchParams(location.search);
 if (pageParams.get('created')) {
@@ -208,4 +379,9 @@ Object.assign(window, {
   sendDueReminders,
   openDeleteAssignment,
   confirmDeleteAssignment,
+  openResultBatchModal,
+  updateResultBatchSummary,
+  showResultBatchRetry,
+  confirmResultBatch,
+  retryResultBatch,
 });

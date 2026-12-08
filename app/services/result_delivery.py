@@ -7,9 +7,11 @@ import base64
 from datetime import timedelta
 import hashlib
 import hmac
+import io
 import logging
 import secrets
 import uuid
+import zipfile
 
 from sqlalchemy.orm import Session
 
@@ -45,6 +47,12 @@ from app.utils import taipei_now
 
 logger = logging.getLogger(__name__)
 _DELIVERY_CONCURRENCY = 2
+RESULT_JOB_KINDS = ("result_package", "result_batch")
+# OCI Email Delivery rejects messages over 2 MB including base64 overhead.
+_MAX_ATTACHMENT_BYTES = 1_300_000
+# Jobs run inside the web process, so a restart leaves them "running" forever.
+_BATCH_STALE_AFTER = timedelta(minutes=30)
+_REPORT_NAME = "學習成果報告.docx"
 
 
 class ActiveResultDeliveryJob(RuntimeError):
@@ -190,6 +198,20 @@ def result_delivery_selection(
     }
 
 
+def _pending_recipients(student: User) -> list[dict]:
+    primary_key = student.email.strip().casefold()
+    return [
+        {
+            "kind": "primary" if address.strip().casefold() == primary_key else "backup",
+            "address": address,
+            "status": "pending",
+            "attempts": 0,
+            "error": None,
+        }
+        for address in mail.student_recipients(student.email, student.backup_email)
+    ]
+
+
 def create_result_delivery_job(
     db: Session,
     admin: User,
@@ -236,18 +258,7 @@ def create_result_delivery_job(
 
     mailboxes_total = 0
     for student, submission, grade in eligible:
-        recipients = []
-        primary_key = student.email.strip().casefold()
-        for address in mail.student_recipients(student.email, student.backup_email):
-            recipients.append(
-                {
-                    "kind": "primary" if address.strip().casefold() == primary_key else "backup",
-                    "address": address,
-                    "status": "pending",
-                    "attempts": 0,
-                    "error": None,
-                }
-            )
+        recipients = _pending_recipients(student)
         mailboxes_total += len(recipients)
         db.add(
             ResultPackage(
@@ -269,6 +280,148 @@ def create_result_delivery_job(
     job.details = {**job.details, "mailboxes_total": mailboxes_total}
     db.flush()
     return job, selection
+
+
+def fail_unfinished_packages(db: Session, job: EmailJob) -> None:
+    """Make packages left behind by an interrupted run eligible for retry."""
+    db.query(ResultPackage).filter(
+        ResultPackage.job_id == job.id,
+        ResultPackage.state.in_(("queued", "building", "sending")),
+    ).update(
+        {ResultPackage.state: "failed", ResultPackage.error: "寄送中斷，尚未完成"},
+        synchronize_session="fetch",
+    )
+
+
+def active_result_batch(db: Session, admin: User) -> EmailJob | None:
+    """Return the admin's running batch, closing it first if it was interrupted."""
+    job = (
+        db.query(EmailJob)
+        .filter(
+            EmailJob.kind == "result_batch",
+            EmailJob.created_by_id == admin.id,
+            EmailJob.state.in_(("queued", "running")),
+        )
+        .with_for_update()
+        .first()
+    )
+    if job is None or job.updated_at > taipei_now() - _BATCH_STALE_AFTER:
+        return job
+    fail_unfinished_packages(db, job)
+    _refresh_job_progress(db, job)
+    job.state = "failed"
+    job.error = "寄送中斷，請按「重寄失敗」繼續"
+    job.completed_at = taipei_now()
+    db.flush()
+    return None
+
+
+def create_result_batch_job(
+    db: Session,
+    admin: User,
+    assignments: list[Assignment],
+) -> EmailJob:
+    """Queue one package and one email per student across several assignments."""
+    active = active_result_batch(db, admin)
+    if active:
+        raise ActiveResultDeliveryJob(active.id)
+
+    by_student: dict[int, tuple[User, list]] = {}
+    for assignment in assignments:
+        selection = result_delivery_selection(db, admin, assignment)
+        for student, submission, grade in selection["eligible"]:
+            by_student.setdefault(student.id, (student, []))[1].append(
+                (assignment, submission, grade)
+            )
+    if not by_student:
+        raise ValueError("選擇的作業目前沒有已批改的學生可寄送")
+
+    job = EmailJob(
+        id=uuid.uuid4().hex,
+        kind="result_batch",
+        created_by_id=admin.id,
+        state="queued",
+        total=len(by_student),
+        details={
+            "assignments": [{"id": a.id, "title": a.title} for a in assignments],
+        },
+    )
+    db.add(job)
+    db.flush()
+    for student, graded in by_student.values():
+        assignment, submission, grade = graded[0]
+        student_id = safe_export_name(student.student_id, "student", 40)
+        db.add(
+            ResultPackage(
+                id=uuid.uuid4().hex,
+                job_id=job.id,
+                assignment_id=assignment.id,
+                user_id=student.id,
+                submission_id=submission.id,
+                grade_revision_id=grade.id,
+                student_id_snapshot=student.student_id,
+                student_name_snapshot=student.name,
+                assignment_title_snapshot=assignment.title,
+                attempt_number=submission.attempt_number,
+                filename=f"學習成果_{student_id}_{len(graded)}份作業.zip",
+                items=[
+                    {
+                        "assignment_id": a.id,
+                        "title": a.title,
+                        "submission_id": s.id,
+                        "grade_revision_id": g.id,
+                    }
+                    for a, s, g in graded
+                ],
+                state="queued",
+                recipients=_pending_recipients(student),
+            )
+        )
+    db.flush()
+    return job
+
+
+def _batch_folders(items: list[dict]) -> list[str]:
+    """One stable, unique ZIP folder per assignment, in item order."""
+    folders: list[str] = []
+    for number, item in enumerate(items, 1):
+        folder = safe_export_name(item["title"], limit=70)
+        folders.append(f"{folder}_{number}" if folder in folders else folder)
+    return folders
+
+
+def _build_batch_payload(db: Session, student: User, items: list[dict]) -> bytes:
+    buffer = io.BytesIO()
+    # Contents are MP3 and DOCX, which are already compressed.
+    with zipfile.ZipFile(buffer, mode="w", compression=zipfile.ZIP_STORED) as archive:
+        for folder, item in zip(_batch_folders(items), items):
+            assignment = db.get(Assignment, item["assignment_id"])
+            submission = db.get(Submission, item["submission_id"])
+            grade = db.get(SubmissionGradeRevision, item["grade_revision_id"])
+            if not assignment or not submission or not grade:
+                raise RuntimeError(f"成果包來源資料已不存在：{item['title']}")
+            payload = build_graded_submission_result_package(
+                db, student, assignment, submission, grade
+            )
+            with zipfile.ZipFile(io.BytesIO(payload)) as single:
+                for name in single.namelist():
+                    archive.writestr(f"{folder}/{name}", single.read(name))
+    return buffer.getvalue()
+
+
+def _batch_report_attachments(
+    object_key: str,
+    items: list[dict],
+) -> tuple[tuple[str, bytes], ...]:
+    """Take the Word reports from the stored ZIP so every attempt sends the same files."""
+    with zipfile.ZipFile(io.BytesIO(storage.download_file(object_key))) as archive:
+        reports = tuple(
+            (f"{folder}_{_REPORT_NAME}", archive.read(f"{folder}/{_REPORT_NAME}"))
+            for folder in _batch_folders(items)
+        )
+    if sum(len(content) for _, content in reports) > _MAX_ATTACHMENT_BYTES:
+        return ()
+    return reports
 
 
 def _build_package(package_id: str) -> None:
@@ -294,15 +447,20 @@ def _build_package(package_id: str) -> None:
         assignment = db.get(Assignment, package.assignment_id) if package.assignment_id else None
         submission = db.get(Submission, package.submission_id) if package.submission_id else None
         grade = db.get(SubmissionGradeRevision, package.grade_revision_id)
-        if not student or not assignment or not submission or not grade:
-            raise RuntimeError("成果包來源資料已不存在")
-        payload = build_graded_submission_result_package(
-            db,
-            student,
-            assignment,
-            submission,
-            grade,
-        )
+        if package.items:
+            if not student:
+                raise RuntimeError("成果包來源資料已不存在")
+            payload = _build_batch_payload(db, student, package.items)
+        else:
+            if not student or not assignment or not submission or not grade:
+                raise RuntimeError("成果包來源資料已不存在")
+            payload = build_graded_submission_result_package(
+                db,
+                student,
+                assignment,
+                submission,
+                grade,
+            )
         token = result_download_token(package.id)
         token_hash = result_download_token_hash(token)
         expires_at = now + timedelta(days=settings.RESULT_PACKAGE_EXPIRE_DAYS)
@@ -370,20 +528,34 @@ async def _deliver_package(package_id: str) -> None:
         assignment_title = package.assignment_title_snapshot
         attempt_number = package.attempt_number
         expires_at = package.expires_at
+        object_key = package.object_key
+        items = package.items
         download_url = (
             f"{settings.PUBLIC_BASE_URL.rstrip('/')}/downloads/results/"
             f"{result_download_token(package.id)}"
         )
 
     try:
-        delivery = await mail.send_result_package_email(
-            recipients=recipients,
-            name=name,
-            assignment_title=assignment_title,
-            attempt_number=attempt_number,
-            download_url=download_url,
-            expires_at=expires_at,
-        )
+        if items:
+            delivery = await mail.send_result_batch_email(
+                recipients=recipients,
+                name=name,
+                assignment_titles=[item["title"] for item in items],
+                download_url=download_url,
+                expires_at=expires_at,
+                attachments=await asyncio.to_thread(
+                    _batch_report_attachments, object_key, items
+                ),
+            )
+        else:
+            delivery = await mail.send_result_package_email(
+                recipients=recipients,
+                name=name,
+                assignment_title=assignment_title,
+                attempt_number=attempt_number,
+                download_url=download_url,
+                expires_at=expires_at,
+            )
     except Exception:
         logger.exception("Result email preparation failed for package id=%s", package_id)
         delivery = {address: False for address in recipients}
@@ -484,6 +656,14 @@ def _refresh_job_progress(db: Session, job: EmailJob) -> None:
     }
 
 
+def _job_label(job: EmailJob) -> str | None:
+    """Audit label for a batch job; single-assignment jobs use the assignment title."""
+    assignments = (job.details or {}).get("assignments") or []
+    if not assignments:
+        return None
+    return f"{len(assignments)} 份作業"
+
+
 def _log_job_completion(db: Session, job: EmailJob) -> None:
     admin = db.get(User, job.created_by_id) if job.created_by_id else None
     if admin is None:
@@ -500,7 +680,10 @@ def _log_job_completion(db: Session, job: EmailJob) -> None:
         "admin.assignment.result_packages_completed",
         target_type="email_job",
         target_id=job.id,
-        target_label=packages[0].assignment_title_snapshot if packages else None,
+        target_label=(
+            _job_label(job)
+            or (packages[0].assignment_title_snapshot if packages else None)
+        ),
         result="failure" if job.state == "failed" else "success",
         summary=(
             f"成果寄送完成：{job.succeeded} 位成功，"
@@ -508,6 +691,7 @@ def _log_job_completion(db: Session, job: EmailJob) -> None:
         ),
         details={
             "assignment_id": job.assignment_id,
+            "assignments": (job.details or {}).get("assignments"),
             "students": job.total,
             "state": job.state,
             "mailboxes": [
@@ -535,7 +719,7 @@ def _log_job_completion(db: Session, job: EmailJob) -> None:
 async def run_result_delivery_job(job_id: str, *, retry_failed: bool = False) -> None:
     with SessionLocal() as db:
         job = db.get(EmailJob, job_id)
-        if job is None or job.kind != "result_package":
+        if job is None or job.kind not in RESULT_JOB_KINDS:
             return
         job.state = "running"
         job.error = None
@@ -565,6 +749,7 @@ async def run_result_delivery_job(job_id: str, *, retry_failed: bool = False) ->
                 progress_job = progress_db.get(EmailJob, job_id)
                 if progress_job is not None:
                     _refresh_job_progress(progress_db, progress_job)
+                    progress_job.updated_at = taipei_now()
                     progress_db.commit()
 
     try:

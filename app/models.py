@@ -757,7 +757,7 @@ class EmailJob(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "kind IN ('account', 'result_package')",
+            "kind IN ('account', 'result_package', 'result_batch')",
             name="ck_email_jobs_kind",
         ),
         CheckConstraint(
@@ -784,6 +784,14 @@ class EmailJob(Base):
             unique=True,
             postgresql_where=text(
                 "kind = 'result_package' AND state IN ('queued', 'running')"
+            ),
+        ),
+        Index(
+            "uq_email_jobs_active_result_batch",
+            "created_by_id",
+            unique=True,
+            postgresql_where=text(
+                "kind = 'result_batch' AND state IN ('queued', 'running')"
             ),
         ),
     )
@@ -830,6 +838,9 @@ class ResultPackage(Base):
     assignment_title_snapshot = Column(String(256), nullable=False)
     attempt_number = Column(Integer, nullable=False)
     filename = Column(String(256), nullable=False)
+    # Batch packages only: every included assignment/submission/grade revision.
+    # The single-assignment columns above then describe the first item.
+    items = Column(JSONB(none_as_null=True), nullable=True)
     object_key = Column(String(512), nullable=True, unique=True)
     token_hash = Column(String(64), nullable=True, unique=True, index=True)
     state = Column(String(16), nullable=False, default="queued", server_default="queued")
@@ -848,6 +859,10 @@ class ResultPackage(Base):
         CheckConstraint(
             "jsonb_typeof(recipients) = 'array'",
             name="ck_result_packages_recipients_array",
+        ),
+        CheckConstraint(
+            "items IS NULL OR jsonb_typeof(items) = 'array'",
+            name="ck_result_packages_items_array",
         ),
         CheckConstraint(
             "(object_key IS NULL) = (token_hash IS NULL)",
