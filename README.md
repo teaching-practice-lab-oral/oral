@@ -34,7 +34,8 @@ FastAPI（gunicorn + uvicorn，容器內 port 7682）
         │
         ├── PostgreSQL 15（僅容器內部存取）
         ├── S3 相容物件儲存（錄音、照片、成果包）
-        ├── OpenAI（文字回饋、Whisper 語音辨識、TTS 語音合成）
+        ├── OpenAI（文字回饋、Whisper 語音辨識）
+        ├── Google Cloud Text-to-Speech（語音合成）
         └── SMTP（帳號、提醒與成果通知信）
 ```
 
@@ -43,7 +44,8 @@ FastAPI（gunicorn + uvicorn，容器內 port 7682）
 | 項目 | 用途 |
 |------|------|
 | Docker 與 Docker Compose | 執行資料庫、遷移、備份與網站服務 |
-| OpenAI API | 寫作回饋、角色扮演、語音辨識與語音合成 |
+| OpenAI API | 寫作回饋、角色扮演與語音辨識 |
+| Google Cloud Text-to-Speech | 語音合成（Chirp 3 HD），需啟用計費並建立 API key |
 | S3 相容物件儲存 | 儲存學生錄音、心得照片與成果包（範例使用 Oracle Object Storage） |
 | Cloudflare Turnstile | 登入頁防機器人驗證 |
 | SMTP 信箱 | 寄送帳號、密碼重設、截止提醒與成果通知 |
@@ -128,7 +130,7 @@ nano .env.production
 | `TURNSTILE_SECRET_KEY`、`TURNSTILE_SITE_KEY` | 第 4 步取得的金鑰 |
 | `MEET_IMAGE` | 第 2 步取得的映像檔，格式為 `<registry>/meet@sha256:...` |
 | `PROTECTED_ADMIN_STUDENT_ID` | 指定管理員的帳號，只有此帳號能修改評分規準、建立預設作業、解除全站登入限制等 |
-| `OPENAI_API_KEY`、`OCI_*`、`MAIL_*` | 外部服務憑證；`MAIL_PASSWORD` 請填 SMTP 服務商核發的密碼 |
+| `OPENAI_API_KEY`、`GOOGLE_TTS_API_KEY`、`OCI_*`、`MAIL_*` | 外部服務憑證；`MAIL_PASSWORD` 請填 SMTP 服務商核發的密碼 |
 
 其餘項目（API 用量與上傳／匯出限流、資料保留天數、併發數）可沿用 [.env.example](.env.example) 的預設值。
 

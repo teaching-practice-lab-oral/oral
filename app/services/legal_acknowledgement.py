@@ -20,7 +20,7 @@ class LegalDocument:
 
 PRIVACY_NOTICE = LegalDocument(
     title="隱私權政策",
-    version="2026-08-25.1",
+    version="2026-12-08.1",
     url="/legal/privacy-notice/",
 )
 SYSTEM_TERMS = LegalDocument(

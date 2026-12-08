@@ -4,14 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light">
-  <meta name="description" content="AI 英語面試練習系統隱私權政策，說明個人資料的蒐集、使用、保存、跨境處理及使用者權利，版本 2026-08-25.1。">
+  <meta name="description" content="AI 英語面試練習系統隱私權政策，說明個人資料的蒐集、使用、保存、跨境處理及使用者權利，版本 2026-12-08.1。">
   <meta property="og:type" content="article">
   <meta property="og:locale" content="zh_TW">
   <meta property="og:title" content="隱私權政策｜AI 英語面試練習系統">
-  <meta property="og:description" content="說明資料類別、保存期間、利用地區、OpenAI API、Oracle Cloud、Cloudflare Turnstile 及當事人權利。">
+  <meta property="og:description" content="說明資料類別、保存期間、利用地區、OpenAI API、Google Cloud、Oracle Cloud、Cloudflare Turnstile 及當事人權利。">
   <meta property="og:image" content="/static/legal/og.png">
   <meta name="twitter:card" content="summary_large_image">
-  <title>隱私權政策｜AI 英語面試練習系統｜版本 2026-08-25.1</title>
+  <title>隱私權政策｜AI 英語面試練習系統｜版本 2026-12-08.1</title>
   <link rel="stylesheet" href="/static/legal/site.css">
   <style>
     .document-meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
@@ -33,10 +33,10 @@
       <div class="hero-panel">
         <span class="badge">隱私與個人資料</span>
         <h1>隱私權政策</h1>
-        <p class="subtitle">AI 英語面試練習系統｜版本 2026-08-25.1｜現行版</p>
+        <p class="subtitle">AI 英語面試練習系統｜版本 2026-12-08.1｜現行版</p>
         <div class="document-meta">
-          <span>發布／更新日期：2026 年 8 月 25 日</span>
-          <span>生效日期：2026 年 9 月 8 日</span>
+          <span>發布／更新日期：2026 年 12 月 8 日</span>
+          <span>生效日期：2026 年 12 月 8 日</span>
           <span>一般資料保存至：2027 年 9 月 1 日</span>
         </div>
       </div>
@@ -56,7 +56,7 @@
       <a href="#regions">八、資料會在哪裡處理</a>
       <a href="#recipients">九、誰可以查看資料</a>
       <a href="#methods">十、資料如何使用</a>
-      <a href="#ai-services">十一、OpenAI 與外部服務</a>
+      <a href="#ai-services">十一、AI 與外部服務</a>
       <a href="#rights">十二、您可以行使的權利</a>
       <a href="#impact">十三、不提供資料的影響</a>
       <a href="#security">十四、如何保護資料</a>
@@ -74,7 +74,7 @@
         <div class="plain-summary">
           <div><strong>為什麼需要資料</strong>用來建立帳號、提供英文面試練習與 AI 回饋、保存學習紀錄、讓教師評量，以及維護系統安全。</div>
           <div><strong>會處理哪些資料</strong>包括姓名、學號、班級、電子郵件、作答、錄音、評分、操作與資訊安全紀錄。</div>
-          <div><strong>資料會到哪裡</strong>主要系統位於美國聖荷西，錄音與問題附件存放於日本東京；部分語音處理會經過台灣伺服器與 OpenAI API。</div>
+          <div><strong>資料會到哪裡</strong>主要系統位於美國聖荷西，錄音與問題附件存放於日本東京；部分語音處理會經過台灣伺服器與 OpenAI API；產生示範語音時，英文文字會傳送至 Google Cloud。</div>
           <div><strong>會保存多久</strong>一般帳號、課程、錄音及操作紀錄原則上保存至 2027 年 9 月 1 日；研究資料另依研究同意內容處理。</div>
           <div><strong>您可以提出哪些要求</strong>您可以依法查詢、閱覽、取得副本、補充、更正、停止處理或要求刪除個人資料。</div>
           <div><strong>研究參與另外決定</strong>閱讀本政策不代表同意參與研究，也不影響您另外決定是否參與研究。</div>
@@ -210,17 +210,19 @@
         
 
         <h3>（六）OpenAI API 及其服務提供者所在地</h3>
-        <p>為提供錄音辨識、英文作答分析、草稿修正、學習提示、面試模擬、AI 回饋及文字轉語音等功能，本系統可能將執行功能所必要的錄音檔案、語音內容、作答文字、對話內容、系統提示及相關資訊傳送至 OpenAI API。</p>
+        <p>為提供錄音辨識、英文作答分析、草稿修正、學習提示、面試模擬及 AI 回饋等功能，本系統可能將執行功能所必要的錄音檔案、語音內容、作答文字、對話內容、系統提示及相關資訊傳送至 OpenAI API。</p>
         <div class="service-list">
           <div class="service-card"><strong>OpenAI Audio Transcriptions API</strong>以 <code>whisper-1</code> 模型進行錄音檔案的英文語音辨識、文字轉錄及必要的字級時間資訊分析。</div>
           <div class="service-card"><strong>OpenAI Chat Completions API</strong>處理英文作答分析、文法修正、草稿回饋、學習建議、面試模擬及其他文字內容生成；目前預設文字模型為 <code>gpt-5.4-mini</code>。</div>
-          <div class="service-card"><strong>OpenAI Audio Speech API</strong>將系統提供的英文文字轉換為語音，供跟讀、示範或相關學習功能使用；目前使用 <code>gpt-4o-mini-tts</code> 模型，角色扮演語音使用 <code>cedar</code>，跟讀示範語音使用 <code>marin</code>。</div>
         </div>
         <p>相關資料可能在中華民國境外處理，包括美國、日本、歐洲及 OpenAI 現行服務提供者所在的其他地區。OpenAI 的服務提供者及處理地區可能調整，最新資訊請參閱其<a href="https://openai.com/policies/sub-processor-list/" target="_blank" rel="noopener noreferrer">次級處理者清單</a>。</p>
         <p>除非本系統另行啟用特定的資料駐留或區域處理功能，相關資料處理不保證限定於中華民國境內或單一國家或地區。</p>
-        <p><strong>本系統使用的生成式 AI、語音辨識及文字轉語音服務均由 OpenAI 提供，未使用其他非 OpenAI 的第三方 AI 或語音服務。</strong></p>
 
-        <h3>（七）其他維持系統運作所需的服務所在地</h3>
+        <h3>（七）Google Cloud 及其服務提供者所在地</h3>
+        <p>為產生角色扮演的面試官語音及跟讀示範語音，本系統會將面試題目及使用者完稿的英文作答文字傳送至 Google Cloud Text-to-Speech API。此項服務不會收到使用者的錄音檔案。</p>
+        <p>本系統使用 Google Cloud 的全球服務端點，相關資料可能在中華民國境外處理，不保證限定於單一國家或地區。Google Cloud 的次級處理者及所在地，請參閱其<a href="https://cloud.google.com/terms/subprocessors" target="_blank" rel="noopener noreferrer">次級處理者清單</a>。</p>
+
+        <h3>（八）其他維持系統運作所需的服務所在地</h3>
         <p>如因備份、監控、資訊安全、郵件或其他必要功能使用其他受託服務，個人資料可能於該服務提供者及其受託處理者的機房或服務所在地進行必要處理。</p>
         <p>如資料須由境外受託服務處理，本系統將依資料最小化原則，僅傳送提供該項功能所必要的資料，並採取合理的存取權限、傳輸加密及資訊安全措施。</p>
         <p>如果使用者在作答文字、錄音、照片、螢幕截圖或其他附件中自行提供姓名、學號、聯絡資訊或其他個人資料，這些資訊可能隨檔案或內容傳送至上述服務所在地。因此，使用者不應提供與課程活動或問題排查無關的敏感或機密資料。</p>
@@ -233,7 +235,8 @@
           <li>由蘇姿文專案助理教授指定並授權的教學助理。</li>
           <li>由蘇姿文專案助理教授指定並授權的系統管理、維運及資訊安全人員（洪名琮）。</li>
           <li>提供主機、資料庫、物件儲存、備份、郵件、人機驗證、資訊安全及其他系統運作所必要服務的受託服務提供者。</li>
-          <li>OpenAI 及其為提供 OpenAI API、Audio Transcriptions API、Chat Completions API 與 Audio Speech API 所使用的次級處理者。</li>
+          <li>OpenAI 及其為提供 OpenAI API、Audio Transcriptions API 與 Chat Completions API 所使用的次級處理者。</li>
+          <li>Google Cloud 及其為提供 Cloud Text-to-Speech API 所使用的次級處理者。</li>
           <li>依法有調查、查核或監督權限的主管機關、司法機關或其他公務機關。</li>
         </ol>
         <p>沒有法律依據或您的授權時，資料不會任意交給無關的第三人，也不會出售給廣告商或用於商業行銷。</p>
@@ -246,7 +249,7 @@
           <li>顯示、儲存、查詢、修改、備份及復原學習資料。</li>
           <li>將錄音檔案傳送至 OpenAI Audio Transcriptions API，並使用 <code>whisper-1</code> 模型進行英文語音辨識、文字轉錄及必要的字級時間資訊分析。</li>
           <li>將語音辨識所得文字、使用者作答、草稿、對話內容、系統提示及執行功能所必要的相關資訊，傳送至 OpenAI Chat Completions API，以進行英文作答分析、文法修正、草稿回饋、面試模擬及產生學習建議。</li>
-          <li>將系統提供的英文文字傳送至 OpenAI Audio Speech API，使用 <code>gpt-4o-mini-tts</code> 模型產生語音，以提供跟讀、示範或相關學習功能。</li>
+          <li>將面試題目及使用者完稿的英文作答文字傳送至 Google Cloud Text-to-Speech API，使用 Chirp 3 HD 模型產生面試官語音及跟讀示範語音。</li>
           <li>讓授課教師或已獲授權的助教查閱、評量、批改、匯出及管理課程。</li>
           <li>寄送系統或課程相關電子郵件。</li>
           <li>分析系統使用狀況、進行人機驗證、偵測異常行為及維護資訊安全。</li>
@@ -260,8 +263,8 @@
       </section>
 
       <section class="section" id="ai-services">
-        <h2>十一、OpenAI 與其他外部服務如何處理資料</h2>
-        <p>為提供錄音辨識、英文作答分析、草稿修正、面試模擬、學習回饋及文字轉語音功能，本系統會將執行功能所必要的錄音檔案、語音內容、作答文字、草稿、對話內容、系統提示及相關資訊傳送至 OpenAI API。</p>
+        <h2>十一、OpenAI、Google 與其他外部服務如何處理資料</h2>
+        <p>為提供錄音辨識、英文作答分析、草稿修正、面試模擬及學習回饋功能，本系統會將執行功能所必要的錄音檔案、語音內容、作答文字、草稿、對話內容、系統提示及相關資訊傳送至 OpenAI API。</p>
         <h3>（一）錄音辨識</h3>
         <p>使用者的錄音檔案會傳送至 OpenAI Audio Transcriptions API，並使用 <code>whisper-1</code> 模型進行英文語音辨識及文字轉錄。</p>
         <h3>（二）文字分析及內容生成</h3>
@@ -277,11 +280,11 @@
         </ol>
         <p>系統使用的文字模型由系統設定決定，目前預設為 <code>gpt-5.4-mini</code>。模型可能因系統功能、效能、安全性或服務調整而變更。</p>
         <h3>（三）文字轉語音</h3>
-        <p>為提供英文跟讀、發音示範或相關語音播放功能，系統提供的英文文字可能傳送至 OpenAI Audio Speech API，並使用 <code>gpt-4o-mini-tts</code> 模型產生 MP3 語音檔案。角色扮演語音目前使用 <code>cedar</code>，跟讀示範語音目前使用 <code>marin</code>；兩者依學習用途套用不同的語音指示。</p>
-        <p>文字轉語音所傳送的內容原則上為系統產生或課程功能所需的英文文字，不需要傳送使用者的原始錄音檔案。</p>
+        <p>為提供角色扮演及跟讀示範的語音播放功能，面試題目及使用者完稿的英文作答文字會傳送至 Google Cloud Text-to-Speech API，並使用 Chirp 3 HD 模型產生 MP3 語音檔案。角色扮演語音目前使用 <code>en-US-Chirp3-HD-Orus</code>，跟讀示範語音目前使用 <code>en-US-Chirp3-HD-Callirrhoe</code>。</p>
+        <p>文字轉語音不會傳送使用者的原始錄音檔案給 Google。系統產生的跟讀示範語音會再傳送至 OpenAI Audio Transcriptions API，以取得逐字播放所需的時間資訊。</p>
         <h3>（四）資料最小化及使用者注意事項</h3>
-        <p>本系統使用的生成式 AI、語音辨識及文字轉語音服務均由 OpenAI 提供，未使用其他非 OpenAI 的第三方 AI 或語音服務。</p>
-        <p>系統將依資料最小化原則，避免向 OpenAI 傳送與功能無關的姓名、學號、電子郵件或其他直接識別資料；但使用者自行於作答文字、草稿、對話或錄音中提及的資訊，仍可能包含於傳送內容中。</p>
+        <p>本系統使用的生成式 AI 及語音辨識服務由 OpenAI 提供，文字轉語音服務由 Google Cloud 提供。</p>
+        <p>系統將依資料最小化原則，避免向 OpenAI 及 Google 傳送與功能無關的姓名、學號、電子郵件或其他直接識別資料；但使用者自行於作答文字、草稿、對話或錄音中提及的資訊，仍可能包含於傳送內容中。</p>
         <p class="warn">使用者不應於作答、草稿、對話或錄音中提供與課程無關的身分證字號、金融資料、醫療資料、密碼、驗證碼、私人通訊內容或其他敏感及機密資訊。</p>
       </section>
 
@@ -348,7 +351,7 @@
         <h2>十七、政策如何更新</h2>
         <p>法令、課程、教育部教學實踐研究計畫、系統功能或服務供應商改變時，本政策可能更新。頁面會標示版本、發布／更新日期及生效日期。</p>
         <p>如果更新內容涉及新的資料類別、用途、可查看資料的人員或單位、跨境處理，或其他重大權益變更，系統會重新告知，並在法律要求時另外取得您的同意。系統會分別保留隱私權政策版本及閱讀確認時間，以及使用者條款版本及同意時間。</p>
-        <div class="acknowledgement">□ 我已閱讀並了解「隱私權政策」（版本 2026-08-25.1）。</div>
+        <div class="acknowledgement">□ 我已閱讀並了解「隱私權政策」（版本 2026-12-08.1）。</div>
       </section>
     </div>
   </main>

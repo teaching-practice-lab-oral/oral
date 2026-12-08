@@ -80,7 +80,9 @@ class Settings(BaseSettings):
     # OpenAI model names
     OPENAI_CHAT_MODEL: str = "gpt-5.4-mini"
     OPENAI_WHISPER_MODEL: str = "whisper-1"
-    OPENAI_TTS_MODEL: str = "gpt-4o-mini-tts"
+
+    # Google Cloud Text-to-Speech (Chirp 3 HD)
+    GOOGLE_TTS_API_KEY: str = ""
 
     # Protected master admin account (cannot be deleted, deactivated, or demoted)
     PROTECTED_ADMIN_STUDENT_ID: str = ""
