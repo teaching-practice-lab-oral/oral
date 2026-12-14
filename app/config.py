@@ -43,7 +43,7 @@ class Settings(BaseSettings):
     OCI_BUCKET_NAME: str = ""
     OCI_REGION: str = ""
     OBJECT_STORAGE_NAMESPACE: str = ""
-    RESULT_PACKAGE_EXPIRE_DAYS: int = 14
+    RESULT_PACKAGE_EXPIRE_DAYS: int = 28
     RESULT_DOWNLOAD_REDIRECT_SECONDS: int = 300
 
     # Email
