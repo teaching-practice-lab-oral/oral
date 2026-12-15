@@ -1,14 +1,19 @@
 # Secrets — never bake into the image
-.env
-.env.*
+**/.env
+**/.env.*
+
+# Compose files are host-side configuration
+**/docker-compose*.yml
+**/docker-compose*.yaml
 
 # Version control
-.git
+**/.git
+.github/
 .gitignore
 
 # Python caches / build artifacts
-__pycache__/
-*.py[cod]
+**/__pycache__/
+**/*.py[cod]
 *.egg-info/
 .pytest_cache/
 .mypy_cache/
@@ -20,13 +25,14 @@ venv/
 env/
 
 # Local data / backups
-db_backup/
-backups/
-pg_backup/
-*.sqlite3
-*.db
-*.dump
-*.bak
+**/db_backup/
+**/backups/
+**/pg_backup/
+**/*.sqlite3
+**/*.db
+**/*.dump
+**/*.dump.*
+**/*.bak
 
 # Private keys and local exports/uploads
 *.pem
@@ -45,7 +51,7 @@ release_mail/
 .idea/
 
 # Development and audit material not needed at runtime
-README.md
+README*.md
 docs/
 tests/
 .local-tests/

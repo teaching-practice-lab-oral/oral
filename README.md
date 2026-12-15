@@ -65,7 +65,7 @@ python3 -c "import secrets; print(secrets.token_hex(32))"   # 貼到 .env 的 SE
 docker compose up -d --build
 ```
 
-啟動前把 `.env` 改成本機設定：`APP_ENV=development`、`PUBLIC_BASE_URL` 與 `CORS_ORIGINS` 設為 `http://localhost:7683`、`TRUSTED_HOSTS=localhost,127.0.0.1`；不使用的外部服務請清空範例憑證。
+`POSTGRES_PASSWORD` 沒有預設值，必須自行填入（`DATABASE_URL` 用同一組密碼），留空時 Compose 會直接報錯。啟動前把 `.env` 改成本機設定：`APP_ENV=development`、`PUBLIC_BASE_URL` 與 `CORS_ORIGINS` 設為 `http://localhost:7683`、`TRUSTED_HOSTS=localhost,127.0.0.1`；不使用的外部服務請清空範例憑證。
 
 本機的 `docker-compose.yml` 固定讀取 `.env`，並把 `app/` 與 `alembic/` 掛載進容器，修改程式後重新啟動 `web` 即可。
 
@@ -88,16 +88,19 @@ docker run hello-world          # 看到 Hello from Docker! 代表安裝成功
 
 ### 2. 下載專案並建置映像檔
 
-正式環境的 Compose 只接受固定 digest 的映像檔，不會在伺服器上自行建置，也不接受可變動的 `:latest`。請在建置機器上建置並推送到你的 container registry：
+映像檔直接在伺服器上建置，只存在本機，不推送到任何 container registry。正式環境的 Compose 固定使用本機的 `oral:latest`（`pull_policy: never`），沒有先建置就啟動會直接報錯：
 
 ```bash
 git clone https://github.com/teaching-practice-lab-oral/oral.git
 cd oral
-docker buildx build --platform linux/arm64 -t <your-registry>/meet:<版本> --push .
-docker buildx imagetools inspect <your-registry>/meet:<版本>   # 取得 sha256 digest
+docker buildx build \
+  --platform linux/arm64 \
+  --pull --no-cache \
+  -t oral:latest \
+  --load .
 ```
 
-伺服器上同樣需要一份專案（Compose 檔與 `scripts/` 會被掛載使用）。
+`--platform` 請依伺服器架構填寫，x86 主機改用 `linux/amd64`。`.env*`、Compose 檔、資料庫備份與 `.git` 已列入 `.dockerignore`，不會進入映像檔。
 
 ### 3. 準備物件儲存
 
@@ -128,7 +131,6 @@ nano .env.production
 | `PUBLIC_BASE_URL` | 對外的 HTTPS 網址 |
 | `CORS_ORIGINS`、`TRUSTED_HOSTS` | 明確列出正式網域，不可使用 `*` |
 | `TURNSTILE_SECRET_KEY`、`TURNSTILE_SITE_KEY` | 第 4 步取得的金鑰 |
-| `MEET_IMAGE` | 第 2 步取得的映像檔，格式為 `<registry>/meet@sha256:...` |
 | `PROTECTED_ADMIN_STUDENT_ID` | 指定管理員的帳號，只有此帳號能修改評分規準、建立預設作業、解除全站登入限制等 |
 | `OPENAI_API_KEY`、`GOOGLE_TTS_API_KEY`、`OCI_*`、`MAIL_*` | 外部服務憑證；`MAIL_PASSWORD` 請填 SMTP 服務商核發的密碼 |
 
@@ -160,10 +162,16 @@ docker compose --env-file .env.production -f docker-compose-production.yml exec 
 
 ### 更新版本
 
-建置並推送新的映像檔（第 2 步），把 `.env.production` 的 `MEET_IMAGE` 換成新的 digest，然後：
+在伺服器上更新程式碼、重新建置，再重啟服務：
 
 ```bash
 git pull
+docker tag oral:latest oral:previous   # 保留上一版，需要時可退回
+docker buildx build \
+  --platform linux/arm64 \
+  --pull --no-cache \
+  -t oral:latest \
+  --load .
 docker compose --env-file .env.production -f docker-compose-production.yml up -d
 ```
 

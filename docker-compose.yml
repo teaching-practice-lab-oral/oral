@@ -4,7 +4,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-meet}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-meetpassword}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?請在 .env 設定 POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB:-meetdb}
     volumes:
       - postgres_data:/var/lib/postgresql/data
