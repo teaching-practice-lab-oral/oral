@@ -88,18 +88,6 @@ def _magic_family(data: bytes) -> str | None:
     return None
 
 
-def audio_filename_for_content(data: bytes, key_stem: str) -> str:
-    """Return a filename based only on inspected bytes, never a client filename."""
-    extension = {
-        "webm": "webm",
-        "ogg": "ogg",
-        "wav": "wav",
-        "mp3": "mp3",
-        "mp4": "m4a",
-    }.get(_magic_family(data), "audio")
-    return f"{key_stem}.{extension}"
-
-
 def validate_audio_upload(data: bytes) -> None:
     """Apply cheap size and signature checks before starting ffprobe."""
     if len(data) > MAX_AUDIO_BYTES:
@@ -287,13 +275,6 @@ async def probe_audio(
     )
     _validate_content_type(content_type, probe.family)
     return probe
-
-
-async def validate_audio_duration(data: bytes) -> float:
-    """Compatibility wrapper that now performs complete structural probing."""
-    duration = (await probe_audio(data)).duration_seconds
-    assert duration is not None
-    return duration
 
 
 def _normalize_with_ffmpeg_sync(data: bytes) -> bytes:

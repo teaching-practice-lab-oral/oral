@@ -35,7 +35,6 @@ from app.services.report_generation import (
 from app.utils import taipei_now
 from app.schemas import RoleplayStartResponse, RoleplayTurnResponse, SubmissionResponse
 from app.services import rate_limiter, openai_chat, storage, tts, audio_processor
-from app.config import settings
 from ._common import ensure_submission_stage, get_editable_submission_locked
 from app.services.workflow_policy import (
     CORE_QUESTION_COUNT,
@@ -49,7 +48,6 @@ from app.services.roleplay_policy import (
     all_required_questions_answered as _all_required_questions_answered,
     attach_source_indices as _attach_source_indices,
     expected_next_source_index as _expected_next_source_index,
-    secret_question_answered as _secret_question_answered,
     secret_question_exists as _secret_question_exists,
     validated_question as _validated_question,
     validated_surprise_question as _validated_surprise_question,

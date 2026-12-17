@@ -12,19 +12,6 @@
     .badge-admin { background: #E8EDF4; color: #1F3A5F; }
     .badge-student { background: #dbeafe; color: #1e40af; }
     .device-icon { font-size: 1rem; }
-    .online-dot {
-      display: inline-block;
-      width: 8px; height: 8px;
-      border-radius: 50%;
-      background: #22c55e;
-      box-shadow: 0 0 0 2px rgba(34,197,94,0.3);
-      animation: pulse 2s infinite;
-      margin-right: 6px;
-    }
-    @keyframes pulse {
-      0%, 100% { box-shadow: 0 0 0 2px rgba(34,197,94,0.3); }
-      50% { box-shadow: 0 0 0 5px rgba(34,197,94,0.1); }
-    }
     .last-seen-fresh { color: #16a34a; font-weight: 600; }
     .last-seen-idle { color: #64748b; }
     .refresh-btn { transition: transform 0.3s; }

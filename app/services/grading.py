@@ -27,21 +27,6 @@ def default_published_rubric_version(db: Session) -> RubricVersion | None:
     )
 
 
-def published_rubric_version(db: Session, version_id: int | None) -> RubricVersion | None:
-    if version_id is None:
-        return default_published_rubric_version(db)
-    return (
-        db.query(RubricVersion)
-        .join(Rubric, Rubric.id == RubricVersion.rubric_id)
-        .filter(
-            RubricVersion.id == version_id,
-            RubricVersion.status == "published",
-            Rubric.is_archived == False,
-        )
-        .first()
-    )
-
-
 def rubric_version_payload(version: RubricVersion) -> dict:
     rubric = version.rubric
     return {

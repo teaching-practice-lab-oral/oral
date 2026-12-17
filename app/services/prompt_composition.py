@@ -17,7 +17,6 @@ from app.prompts import (
 
 
 RoleplayRequestKind = Literal["core", "surprise"]
-SUPPORTED_PROMPT_STAGES = frozenset(CODE_OWNED_SYSTEM_PROMPTS)
 _SAFE_ENVELOPE_LABEL_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 _STAGE_TASKS = {
     3: STAGE3_FEEDBACK_TASK,

@@ -223,15 +223,6 @@ QUESTION_SETS = OrderedDict(
     ]
 )
 
-PRESET_TITLE_TO_QUESTION_SET = {
-    "作業一：個人背景與動機": "background_motivation",
-    "作業二：技能、專業能力與成就": "skills_achievements",
-    "作業三：情境與問題解決能力": "situational_problem_solving",
-    "作業四：工作態度與職場軟實力": "work_attitude_soft_skills",
-    "作業五：企業了解、未來展望與提問": "company_future",
-}
-
-
 def question_set_questions(key: str) -> list[str]:
     row = QUESTION_SETS.get(key)
     if row is None:
@@ -244,10 +235,6 @@ def question_set_scaffold_blueprints(key: str) -> list[dict]:
     if row is None:
         raise KeyError(key)
     return deepcopy(row["items"])
-
-
-def default_questions() -> list[str]:
-    return question_set_questions(DEFAULT_QUESTION_SET_KEY)
 
 
 def normalize_custom_questions(questions: Iterable[str] | None) -> list[str]:

@@ -207,27 +207,6 @@ def replace_shadowing_tts_keys(db: Session, submission: Submission, keys: list[d
             record.updated_at = taipei_now()
 
 
-def set_shadowing_tts_timing(
-    db: Session,
-    submission: Submission,
-    question_index: int,
-    tts_key: str,
-    timing: dict,
-) -> None:
-    record = (
-        db.query(ShadowingRecord)
-        .filter(
-            ShadowingRecord.submission_id == submission.id,
-            ShadowingRecord.question_index == question_index,
-        )
-        .first()
-    )
-    if not record or record.tts_key != tts_key:
-        raise ValueError("Shadowing TTS changed before timing metadata was saved")
-    record.tts_timing = timing
-    record.updated_at = taipei_now()
-
-
 def upsert_shadowing_record(db: Session, submission: Submission, entry: dict) -> None:
     question_index = int(entry["index"])
     record = (

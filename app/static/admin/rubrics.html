@@ -107,11 +107,6 @@
         .replace(/^_+|_+$/g, '') || `criterion_${Date.now()}`;
     }
 
-    function levelAwardedPoints(level, criterionPoints) {
-      if (level && level.points != null) return Number(level.points);
-      return Number(criterionPoints) * Number(level && level.ratio != null ? level.ratio : 0);
-    }
-
     async function init() {
       await window._adminReady;
       const me = await (await fetch('/api/auth/me')).json();

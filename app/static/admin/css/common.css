@@ -418,21 +418,6 @@ body[data-admin-page="rubrics"] .sticky-tools { top: 80px !important; }
 /* === Shared: Tags input === */
 .tags-input-wrap:focus-within { border-color: #5B7393 !important; box-shadow: 0 0 0 0.25rem rgba(13,110,253,.25); }
 
-/* === Shared: Prompt editor === */
-.prompt-editor-wrap { background: white; border: 1px solid #e2e8f0; border-radius: var(--admin-radius); overflow: hidden; }
-.prompt-editor-header { background: #f8fafc; padding: 0.75rem 1rem; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; }
-.prompt-editor-label { font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #1F3A5F; }
-.prompt-var-btn { background: #E8EDF4; border: 1px solid #C9D3E0; border-radius: 6px; padding: 0.18rem 0.55rem; font-size: 0.78rem; color: #1F3A5F; cursor: pointer; font-family: 'Courier New', monospace; transition: background 0.15s; }
-.prompt-var-btn:hover { background: #C9D3E0; }
-.prompt-textarea { font-family: 'Courier New', monospace; font-size: 0.82rem; background: #f8fafc; border: none; border-radius: 0; resize: vertical; }
-.prompt-textarea:focus { background: white; box-shadow: none; outline: none; }
-
-/* === Shared: Template card === */
-.template-card { border: 1px solid #e2e8f0; border-radius: var(--admin-radius); padding: 1rem; cursor: pointer; transition: all 0.2s; background: white; }
-.template-card:hover, .template-card.selected { border-color: #1F3A5F; background: #E8EDF4; }
-.template-title { font-weight: 700; font-size: 0.95rem; }
-.template-desc { font-size: 0.8rem; color: #64748b; margin-top: 0.25rem; line-height: 1.4; }
-
 /* === Shared: DateTimePicker === */
 .dtp-wrap { position: relative; }
 .dtp-display { background: white !important; cursor: pointer; }

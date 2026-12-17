@@ -144,10 +144,6 @@ DEFAULT_RUBRIC_DEFINITION: dict[str, Any] = {
 }
 
 
-def default_rubric_definition() -> dict[str, Any]:
-    return deepcopy(DEFAULT_RUBRIC_DEFINITION)
-
-
 def _clean_key(value: Any, field_label: str) -> str:
     key = str(value or "").strip()
     if not key or len(key) > 64 or not key.replace("_", "").isalnum():

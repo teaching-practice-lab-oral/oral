@@ -335,14 +335,6 @@ function buildRecordedAudio(chunks, mediaRecorder) {
   };
 }
 
-function setAudioPreview(audioElement, url) {
-  if (!audioElement) return;
-  audioElement.src = url;
-  // Explicit load is needed by some iOS Safari versions after replacing a
-  // blob URL on an existing audio element.
-  audioElement.load();
-}
-
 async function apiCall(url, options = {}) {
   const { apiRequest } = await StudentApiClientReady;
   const res = await apiRequest(url, options, studentNativeFetch);

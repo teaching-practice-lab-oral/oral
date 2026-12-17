@@ -135,7 +135,6 @@ function renderSection2(container, stage, isCompleted) {
     const recorded = recordedMap[i];
     const isDone = !!recorded;
     const isActive = !allShadowingDone && i === nextToRecord;
-    const isLk = !allShadowingDone && i > nextToRecord;
     const statusClass = isDone ? 'q-done' : isActive ? 'q-active' : 'q-locked';
     const labelClass = isDone ? 'done' : isActive ? 'active' : 'locked';
     const labelText = isDone ? '<i class="bi bi-check-circle-fill me-1"></i>已完成' : isActive ? '<i class="bi bi-mic-fill me-1"></i>錄音中' : '<i class="bi bi-lock-fill me-1"></i>尚未開放';

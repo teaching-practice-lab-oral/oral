@@ -85,25 +85,6 @@ def compute_fluency_metrics(words: list) -> dict:
     retry=retry_if_exception_type(APIError),
     reraise=True,
 )
-async def transcribe_audio(audio_bytes: bytes, filename: str = "audio.webm") -> str:
-    client = _get_client()
-    audio_file = io.BytesIO(audio_bytes)
-    audio_file.name = filename
-    async with _whisper_semaphore:
-        response = await client.audio.transcriptions.create(
-            model=settings.OPENAI_WHISPER_MODEL,
-            file=audio_file,
-            language="en",
-        )
-    return response.text
-
-
-@retry(
-    stop=stop_after_attempt(3),
-    wait=wait_exponential(multiplier=1, min=2, max=10),
-    retry=retry_if_exception_type(APIError),
-    reraise=True,
-)
 async def transcribe_word_timestamps(
     audio_bytes: bytes,
     filename: str = "audio.webm",

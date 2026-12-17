@@ -24,13 +24,7 @@
 .input-addon-narrow{width:2.5rem}
 .tags-input-box{min-height:38px;cursor:text}
 .tags-input-field{min-width:80px;outline:none}
-.stat-icon-purple{background:#E8EDF4;color:#1F3A5F}
-.stat-icon-blue{background:#dbeafe;color:#1d4ed8}
-.stat-icon-slate{background:#f1f5f9;color:#475569}
-.stat-icon-green{background:#d1fae5;color:#065f46}
-.stat-icon-amber{background:#fef3c7;color:#92400e}
 .minw-140{min-width:140px}
-.minw-160{min-width:160px}
 .minw-220{min-width:220px}
 .maxw-160{max-width:160px}
 .maxw-200{max-width:200px}

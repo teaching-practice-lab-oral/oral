@@ -1,5 +1,4 @@
 """Assignment grade export data selection and XLSX construction."""
-import io
 from collections import defaultdict
 from datetime import datetime
 from zoneinfo import ZoneInfo

@@ -7,24 +7,6 @@ from botocore.exceptions import ClientError
 from app.config import settings
 
 
-async def convert_webm_to_mp3(webm_bytes: bytes) -> bytes:
-    """Convert webm audio bytes to mp3 using ffmpeg."""
-    proc = await asyncio.create_subprocess_exec(
-        "ffmpeg", "-i", "pipe:0", "-f", "mp3", "-q:a", "2", "pipe:1",
-        stdin=asyncio.subprocess.PIPE,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
-    try:
-        stdout, stderr = await asyncio.wait_for(proc.communicate(input=webm_bytes), timeout=60.0)
-    except asyncio.TimeoutError:
-        proc.kill()
-        await proc.communicate()
-        raise RuntimeError("ffmpeg conversion timed out after 60 seconds")
-    if proc.returncode != 0:
-        raise RuntimeError(f"ffmpeg conversion failed: {stderr.decode()}")
-    return stdout
-
 _s3_client = None
 _NAMESPACE_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$")
 
@@ -126,15 +108,6 @@ def upload_file(
     return key
 
 
-def get_file_url(key: str) -> str:
-    """
-    Return the direct public URL for an object (if bucket is public).
-    """
-    _require_current_owned_key(key)
-    endpoint = settings.OCI_ENDPOINT_URL.rstrip("/")
-    return f"{endpoint}/{settings.OCI_BUCKET_NAME}/{key}"
-
-
 def generate_presigned_url(
     key: str,
     expiration: int = 300,
@@ -191,35 +164,6 @@ def object_size(key: str) -> int:
     return size
 
 
-def download_file_to(key: str, target, *, max_bytes: int) -> int:
-    """Stream one bounded private object into a writable binary file-like object."""
-    _require_current_owned_key(key)
-    expected = object_size(key)
-    if expected < 1:
-        raise RuntimeError("Object Storage audio is empty")
-    if expected > max_bytes:
-        raise ValueError("Object Storage audio exceeds the export asset limit")
-    response = _get_client().get_object(Bucket=settings.OCI_BUCKET_NAME, Key=key)
-    body = response["Body"]
-    written = 0
-    try:
-        while True:
-            chunk = body.read(64 * 1024)
-            if not chunk:
-                break
-            written += len(chunk)
-            if written > max_bytes or written > expected:
-                raise ValueError("Object Storage audio exceeded its declared length")
-            target.write(chunk)
-    finally:
-        close = getattr(body, "close", None)
-        if close:
-            close()
-    if written != expected:
-        raise RuntimeError("Object Storage audio was truncated during export")
-    return written
-
-
 def object_exists(key: str) -> bool:
     _require_current_owned_key(key)
     try:
@@ -261,17 +205,5 @@ async def upload_file_async(
     return await asyncio.to_thread(upload_file, key, data, content_type, **kwargs)
 
 
-async def download_file_async(key: str) -> bytes:
-    return await asyncio.to_thread(download_file, key)
-
-
 async def delete_file_async(key: str) -> None:
     await asyncio.to_thread(delete_file, key)
-
-
-async def generate_presigned_url_async(key: str, expiration: int = 300, **kwargs) -> str:
-    return await asyncio.to_thread(generate_presigned_url, key, expiration, **kwargs)
-
-
-async def list_objects_with_prefix_async(prefix: str) -> list:
-    return await asyncio.to_thread(list_objects_with_prefix, prefix)

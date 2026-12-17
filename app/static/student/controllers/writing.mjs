@@ -191,7 +191,7 @@ function renderSection1(container, stage, isCompleted) {
   const doneB = stage >= 4 || isCompleted;
   const activeB = isActive && stage >= 3 && !doneB;
   const hasFeedback = vs && vs.draft2_ai_feedback;
-  const feedbackIsBroken = hasFeedback && typeof hasFeedback === 'object' && hasFeedback.raw && !hasFeedback.questions && !hasFeedback.grammar_corrections;
+  const feedbackIsBroken = hasFeedback && typeof hasFeedback === 'object' && hasFeedback.raw && !hasFeedback.questions;
   const feedbackCount = (vs && vs.feedback_count) || 0;
   const canReFeedback = isActive && hasFeedback && !feedbackIsBroken && feedbackCount < maxFeedbackCount && stage >= 4 && stage < 5;
   body.innerHTML += `
@@ -233,14 +233,6 @@ function renderSection1(container, stage, isCompleted) {
   if (hasFeedback && typeof hasFeedback === 'object') {
     if (hasFeedback.questions && Array.isArray(hasFeedback.questions)) {
       hasFeedback.questions.forEach(q => { if (q.index != null) polishedMap[q.index] = q.polished_sample || ''; });
-    } else if (hasFeedback.polished_sample) {
-      const numQ = questions.length;
-      const parts = numQ > 1 ? trySplitPolishedByQuestion(safeStr(hasFeedback.polished_sample), numQ) : null;
-      if (parts) {
-        parts.forEach((p, i) => { polishedMap[i] = p; });
-      } else {
-        polishedMap[0] = hasFeedback.polished_sample;
-      }
     }
   }
 
@@ -285,25 +277,6 @@ function renderSection1(container, stage, isCompleted) {
   }
   finalDraftHtml += `</div>`;
   body.innerHTML += finalDraftHtml;
-}
-
-function trySplitPolishedByQuestion(text, numQ) {
-  if (!text || numQ <= 1) return null;
-  // Try Q1: / Q1： markers at line start
-  const positions = [];
-  const re = /(?:^|\n)\s*Q\d+\s*[:：]/gi;
-  let m;
-  while ((m = re.exec(text)) !== null) positions.push(m.index);
-  if (positions.length === numQ) {
-    return positions.map((start, i) => {
-      const end = i + 1 < positions.length ? positions[i + 1] : text.length;
-      return text.slice(start, end).replace(/^\s*Q\d+\s*[:：]\s*/i, '').trim();
-    });
-  }
-  // Try splitting by double newlines
-  const chunks = text.split(/\n\n+/).map(s => s.trim()).filter(s => s);
-  if (chunks.length === numQ) return chunks;
-  return null;
 }
 
 function extractJsonObject(text) {
@@ -371,68 +344,6 @@ function renderFeedbackHtml(fb) {
       }
       html += `</div>`;
     });
-  } else {
-    // Legacy flat format: group corrections + polished_sample per question
-    const vs2 = getView();
-    const draft1Map2 = getDraft1SavedMap(vs2);
-    const numQ = questions.length;
-
-    // Distribute corrections by matching original text against draft1 answers
-    const corrByQ = Array.from({length: numQ}, () => []);
-    const unmatchedCorr = [];
-    if (fb.grammar_corrections && fb.grammar_corrections.length > 0) {
-      fb.grammar_corrections.forEach(c => {
-        let hit = false;
-        for (let i = 0; i < numQ; i++) {
-          const ans = draft1Map2[i] || '';
-          if (ans && c.original && ans.includes(c.original)) {
-            corrByQ[i].push(c); hit = true; break;
-          }
-        }
-        if (!hit) unmatchedCorr.push(c);
-      });
-    }
-
-    // Try to split polished_sample by question
-    const polishedParts = fb.polished_sample
-      ? trySplitPolishedByQuestion(safeStr(fb.polished_sample), numQ) : null;
-
-    if (numQ > 0) {
-      questions.forEach((q, i) => {
-        const corrs = corrByQ[i];
-        const polished = polishedParts ? polishedParts[i] : (numQ === 1 ? safeStr(fb.polished_sample) : null);
-        if (!corrs.length && !polished) return;
-        html += `<div class="mb-3 p-3 rounded panel-muted">
-          <p class="fw-semibold mb-2 small text-brand"><i class="bi bi-chat-quote me-1"></i>Q${i+1}：${escHtml(q)}</p>`;
-        if (corrs.length > 0) {
-          html += `<p class="fw-semibold mb-2 small">文法修正</p>`;
-          html += renderCorrections(corrs);
-        }
-        if (polished) {
-          html += `<p class="fw-semibold mb-2 mt-2 small">建議範文</p>
-            <div class="polished-box"><pre>${escHtml(polished)}</pre></div>`;
-        }
-        html += `</div>`;
-      });
-      if (unmatchedCorr.length > 0) {
-        html += `<p class="fw-semibold mb-2 small">其他文法修正</p>`;
-        html += renderCorrections(unmatchedCorr);
-      }
-      // Show polished_sample flat only if splitting failed and numQ > 1
-      if (!polishedParts && fb.polished_sample && numQ > 1) {
-        html += `<p class="fw-semibold mb-2 mt-3">建議範文</p>
-          <div class="polished-box"><pre>${escHtml(safeStr(fb.polished_sample))}</pre></div>`;
-      }
-    } else {
-      if (fb.grammar_corrections && fb.grammar_corrections.length > 0) {
-        html += `<p class="fw-semibold mb-2">文法修正</p>`;
-        html += renderCorrections(fb.grammar_corrections);
-      }
-      if (fb.polished_sample) {
-        html += `<p class="fw-semibold mb-2 mt-3">建議範文</p>
-          <div class="polished-box"><pre>${escHtml(safeStr(fb.polished_sample))}</pre></div>`;
-      }
-    }
   }
   if (fb.organization_suggestions && fb.organization_suggestions.length > 0) {
     html += `<p class="fw-semibold mb-2 mt-3">組織架構建議</p>`;
@@ -631,7 +542,6 @@ Object.assign(window, {
   getFinalDraftSavedMap,
   renderWritingTaskGuide,
   renderSection1,
-  trySplitPolishedByQuestion,
   extractJsonObject,
   renderCorrections,
   renderFeedbackHtml,

@@ -144,15 +144,13 @@ def _get_signature() -> str:
 def _get_mail_config() -> SMTPConfig:
     global _mail_config
     if _mail_config is None:
-        username = settings.MAIL_USER or settings.MAIL_USERNAME
-        mail_server = settings.MAIL_HOST or settings.MAIL_SERVER
-        from_name = settings.MAIL_FROM_NAME or username
+        from_name = settings.MAIL_FROM_NAME or settings.MAIL_USER
         _mail_config = SMTPConfig(
-            username=username,
+            username=settings.MAIL_USER,
             password=settings.MAIL_PASSWORD,
             from_address=settings.MAIL_FROM,
             from_name=from_name,
-            hostname=mail_server,
+            hostname=settings.MAIL_HOST,
             port=settings.MAIL_PORT,
             start_tls=settings.MAIL_STARTTLS,
             use_tls=settings.MAIL_SSL_TLS,

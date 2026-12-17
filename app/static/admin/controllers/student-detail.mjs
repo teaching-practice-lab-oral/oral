@@ -769,7 +769,6 @@ const pathParts = window.location.pathname.split('/');
         if (item && item.index != null && item.question) draftQuestionMap[item.index] = item.question;
       });
 
-      // New per-question format
       if (obj.questions && Array.isArray(obj.questions) && obj.questions.length > 0) {
         obj.questions.forEach(q => {
           const totalCorrections = (q.grammar_corrections || []).length;
@@ -786,53 +785,6 @@ const pathParts = window.location.pathname.split('/');
             </div>` : ''}
           </div>`;
         });
-      } else {
-        // Legacy flat format — group corrections by question using draft1 answer text matching
-        const draft1Map = {};
-        (draft1Answers || []).forEach(item => { if (item && item.index != null) draft1Map[item.index] = item.text || ''; });
-        const numQ = qs.length;
-        const corrByQ = Array.from({ length: numQ }, () => []);
-        const unmatched = [];
-        if (obj.grammar_corrections && Array.isArray(obj.grammar_corrections)) {
-          obj.grammar_corrections.forEach(c => {
-            let hit = false;
-            for (let i = 0; i < numQ; i++) {
-              const ans = draft1Map[i] || '';
-              if (ans && c.original && ans.includes(c.original)) { corrByQ[i].push(c); hit = true; break; }
-            }
-            if (!hit) unmatched.push(c);
-          });
-        }
-        if (numQ > 0) {
-          qs.forEach((qText, i) => {
-            const corrs = corrByQ[i];
-            if (!corrs.length) return;
-            html += `<div class="mb-3 p-3 rounded panel-muted">
-              <div class="small fw-bold mb-2 text-brand"><i class="bi bi-chat-quote me-1"></i>Q${i+1}：${escHtml(qText)}</div>
-              <div class="small fw-bold text-danger mb-2"><i class="bi bi-pencil-fill me-1"></i>文法修正（${corrs.length} 處）</div>
-              ${renderCorrectionCards(corrs)}
-            </div>`;
-          });
-          if (unmatched.length > 0) {
-            html += `<div class="mb-3">
-              <div class="small fw-bold text-danger mb-2"><i class="bi bi-pencil-fill me-1"></i>其他文法修正（${unmatched.length} 處）</div>
-              ${renderCorrectionCards(unmatched)}
-            </div>`;
-          }
-        } else {
-          if (obj.grammar_corrections && Array.isArray(obj.grammar_corrections)) {
-            html += `<div class="mb-4">
-              <div class="small fw-bold text-danger mb-2"><i class="bi bi-pencil-fill me-1"></i>文法修正（${obj.grammar_corrections.length} 處）</div>
-              ${renderCorrectionCards(obj.grammar_corrections)}
-            </div>`;
-          }
-        }
-        if (obj.polished_sample) {
-          html += `<div class="mb-2">
-            <div class="small fw-bold text-success mb-2"><i class="bi bi-stars me-1"></i>建議範文</div>
-            <div class="polished-box"><pre>${escHtml(safeStr(obj.polished_sample))}</pre></div>
-          </div>`;
-        }
       }
 
       // Organization suggestions (always shown at end)
@@ -850,7 +802,7 @@ const pathParts = window.location.pathname.split('/');
       }
 
       // Fallback: render any remaining keys generically
-      const handled = ['questions','grammar_corrections','organization_suggestions','polished_sample','raw'];
+      const handled = ['questions','organization_suggestions','raw'];
       for (const [k, v] of Object.entries(obj)) {
         if (handled.includes(k)) continue;
         html += renderGenericKey(k, v);

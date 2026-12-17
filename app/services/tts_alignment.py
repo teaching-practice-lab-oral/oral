@@ -15,7 +15,6 @@ logger = logging.getLogger(__name__)
 
 TIMING_VERSION = 2
 SPEECH_SCOPE = "answer_only"
-ANSWER_ONLY_KEY_FRAGMENT = "/shadowing_tts_answer_q"
 MIN_ALIGNMENT_COVERAGE = 0.85
 _WORD_RE = re.compile(r"[^\W_]+(?:['\u2019][^\W_]+)*", re.UNICODE)
 
@@ -31,10 +30,6 @@ class _Token:
 def build_shadowing_tts_text(answer: dict, question_index: int) -> str:
     del question_index
     return str(answer.get("text", ""))
-
-
-def is_answer_only_tts_key(key: str | None) -> bool:
-    return bool(key and ANSWER_ONLY_KEY_FRAGMENT in key)
 
 
 def _sha256_bytes(value: bytes) -> str:

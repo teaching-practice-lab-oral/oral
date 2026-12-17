@@ -34,8 +34,6 @@ class Settings(BaseSettings):
     # OpenAI
     OPENAI_API_KEY: str = ""
 
-    # Azure Speech
-
     # Oracle Object Storage
     OCI_ENDPOINT_URL: str = ""
     OCI_ACCESS_KEY_ID: str = ""
@@ -48,7 +46,6 @@ class Settings(BaseSettings):
 
     # Email
     MAIL_USER: str = ""
-    MAIL_USERNAME: str = ""
     MAIL_PASSWORD: str = ""
     MAIL_FROM: str = ""
     MAIL_FROM_NAME: str = ""
@@ -58,7 +55,6 @@ class Settings(BaseSettings):
     MAIL_SIGNATURE_HTML: str = ""
     REMINDER_EXCLUDED_EMAILS: str = ""
     MAIL_HOST: str = ""
-    MAIL_SERVER: str = ""
     MAIL_PORT: int = 587
     MAIL_STARTTLS: bool = True
     MAIL_SSL_TLS: bool = False

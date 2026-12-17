@@ -8,7 +8,6 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth import get_current_student
-from app.config import settings
 from app.database import get_db
 from app.db_helpers import (
     get_assignment_or_404, get_latest_submission,

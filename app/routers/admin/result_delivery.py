@@ -28,7 +28,6 @@ from app.services.result_delivery import (
     result_delivery_selection,
     run_result_delivery_job,
 )
-from app.utils import taipei_now
 
 
 router = APIRouter(prefix="/api/admin", tags=["admin-result-delivery"])

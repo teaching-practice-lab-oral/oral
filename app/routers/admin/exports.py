@@ -1,5 +1,4 @@
 import io
-import zipfile
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request
