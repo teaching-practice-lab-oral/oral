@@ -1,12 +1,8 @@
-import json
-import logging
-
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.models import Assignment, Submission, User
 
-logger = logging.getLogger(__name__)
 
 def get_assignment_or_404(db: Session, assignment_id: int) -> Assignment:
     a = db.query(Assignment).filter(Assignment.id == assignment_id).first()
@@ -70,28 +66,9 @@ def get_owned_submission_locked_or_404(
     return sub
 
 
-# Compatibility aliases for older internal imports. Both now enforce the
-# non-enumerating 404 contract above.
-get_submission_or_403 = get_owned_submission_or_404
-get_submission_locked_or_403 = get_owned_submission_locked_or_404
-
-
 def load_users_by_ids(db: Session, ids) -> dict[int, User]:
     """Batch-load users into an {id: User} map (skips falsy ids); returns {} if none."""
     unique = list({i for i in ids if i})
     if not unique:
         return {}
     return {u.id: u for u in db.query(User).filter(User.id.in_(unique)).all()}
-
-
-def safe_json_parse(value) -> dict | list:
-    """Safely parse a JSON string or pass-through dict/list; return {} on failure."""
-    if value is None:
-        return {}
-    if isinstance(value, (dict, list)):
-        return value
-    try:
-        return json.loads(value)
-    except Exception as e:
-        logger.error("Failed to parse JSON field: %s", e)
-        return {}

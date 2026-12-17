@@ -1,5 +1,7 @@
 """Authorized admin access to student media objects."""
 
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
@@ -13,6 +15,7 @@ from app.services.input_validator import normalize_http_text
 from app.utils import PRESIGNED_URL_EXPIRATION
 
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/admin", tags=["admin-media"])
 
 
@@ -48,7 +51,8 @@ def get_audio_url(
     try:
         return {"url": storage.generate_presigned_url(key, expiration=PRESIGNED_URL_EXPIRATION)}
     except Exception as exc:
-        raise HTTPException(status_code=404, detail="Audio file not found") from exc
+        logger.exception("Could not create audio URL for submission %s", submission_id)
+        raise HTTPException(status_code=503, detail="暫時無法載入音檔，請稍後再試") from exc
 
 
 @router.get("/submissions/{submission_id}/reflection/photo-url")

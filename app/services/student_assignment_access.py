@@ -23,7 +23,7 @@ def ensure_student_is_in_assignment_scope(assignment: Assignment, student: User)
 def student_can_access_current_assignment(assignment: Assignment, student: User) -> bool:
     if not student_is_in_assignment_scope(assignment, student):
         return False
-    start_date = getattr(assignment, "start_date", None)
+    start_date = assignment.start_date
     return start_date is None or taipei_now() >= start_date
 
 

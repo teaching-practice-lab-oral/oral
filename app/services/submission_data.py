@@ -437,10 +437,10 @@ def get_reflection_data(db: Session, submission: Submission) -> dict | None:
         "has_issue": bool(row.has_issue),
         "issue_category": row.issue_category,
         "issue_description": row.issue_description,
-        "has_photo": bool(row.photo_key) and getattr(row, "photo_validation_version", None) == 1,
+        "has_photo": bool(row.photo_key) and row.photo_validation_version == 1,
         "photo_original_name": (
             row.photo_original_name
-            if bool(row.photo_key) and getattr(row, "photo_validation_version", None) == 1
+            if bool(row.photo_key) and row.photo_validation_version == 1
             else None
         ),
         "submitted_at": row.submitted_at.isoformat() if row.submitted_at else None,

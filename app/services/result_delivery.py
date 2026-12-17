@@ -51,7 +51,7 @@ RESULT_JOB_KINDS = ("result_package", "result_batch")
 # OCI Email Delivery rejects messages over 2 MB including base64 overhead.
 _MAX_ATTACHMENT_BYTES = 1_300_000
 # Jobs run inside the web process, so a restart leaves them "running" forever.
-_BATCH_STALE_AFTER = timedelta(minutes=30)
+_JOB_STALE_AFTER = timedelta(minutes=30)
 _REPORT_NAME = "學習成果報告.docx"
 
 
@@ -293,6 +293,25 @@ def fail_unfinished_packages(db: Session, job: EmailJob) -> None:
     )
 
 
+def close_interrupted_job(db: Session, job: EmailJob) -> bool:
+    """Fail a job whose runner stopped reporting, so it can be retried.
+
+    The caller must hold the job's row lock and commit when this returns True.
+    """
+    if (
+        job.state not in {"queued", "running"}
+        or job.updated_at > taipei_now() - _JOB_STALE_AFTER
+    ):
+        return False
+    fail_unfinished_packages(db, job)
+    _refresh_job_progress(db, job)
+    job.state = "failed"
+    job.error = "寄送中斷，請按「重寄失敗」繼續"
+    job.completed_at = taipei_now()
+    db.flush()
+    return True
+
+
 def active_result_batch(db: Session, admin: User) -> EmailJob | None:
     """Return the admin's running batch, closing it first if it was interrupted."""
     job = (
@@ -305,15 +324,9 @@ def active_result_batch(db: Session, admin: User) -> EmailJob | None:
         .with_for_update()
         .first()
     )
-    if job is None or job.updated_at > taipei_now() - _BATCH_STALE_AFTER:
-        return job
-    fail_unfinished_packages(db, job)
-    _refresh_job_progress(db, job)
-    job.state = "failed"
-    job.error = "寄送中斷，請按「重寄失敗」繼續"
-    job.completed_at = taipei_now()
-    db.flush()
-    return None
+    if job is None or close_interrupted_job(db, job):
+        return None
+    return job
 
 
 def create_result_batch_job(

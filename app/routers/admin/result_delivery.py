@@ -20,6 +20,7 @@ from app.services.input_validator import normalize_http_text
 from app.services.result_delivery import (
     ActiveResultDeliveryJob,
     active_result_batch,
+    close_interrupted_job,
     create_result_batch_job,
     create_result_delivery_job,
     fail_unfinished_packages,
@@ -183,7 +184,9 @@ def get_result_delivery(
 ):
     job_id = normalize_http_text(job_id, field_name="job_id") or ""
     _assignment(db, admin, assignment_id)
-    job = _job(db, assignment_id, job_id)
+    job = _job(db, assignment_id, job_id, lock=True)
+    if close_interrupted_job(db, job):
+        db.commit()
     payload = result_delivery_job_payload(db, job)
     db.rollback()
     return payload
@@ -200,6 +203,9 @@ async def retry_result_delivery(
     job_id = normalize_http_text(job_id, field_name="job_id") or ""
     assignment = _assignment(db, admin, assignment_id)
     job = _job(db, assignment_id, job_id, lock=True)
+    if close_interrupted_job(db, job):
+        db.commit()
+        job = _job(db, assignment_id, job_id, lock=True)
     if job.state in {"queued", "running"}:
         raise HTTPException(status_code=409, detail="成果寄送工作仍在進行中")
     retryable = (

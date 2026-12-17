@@ -616,8 +616,8 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
                 user = db.query(User).filter(User.id == int(user_id)).first()
                 if user and user.role != "admin":
                     user.session_version = (user.session_version or 0) + 1
-        except Exception:
-            pass
+        except HTTPException:
+            pass  # An expired or invalid token still has to be cleared below.
         db.query(ActiveSession).filter(ActiveSession.token_hash == _token_hash(token)).delete()
         if user_id and user and user.role != "admin":
             release_student_presence(db, user_id=user.id)

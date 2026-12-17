@@ -4,6 +4,7 @@ import logging
 import uuid
 from zipfile import BadZipFile, ZipFile
 
+from pydantic import ValidationError
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, File, Path, Query, Request
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -54,6 +55,13 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
+_IMPORT_FIELD_LABELS = {
+    "student_id": "學號",
+    "name": "姓名",
+    "email": "電子郵件",
+    "backup_email": "備用信箱",
+    "course_num": "課號",
+}
 MAX_IMPORT_XLSX_BYTES = 6 * 1024 * 1024
 MAX_IMPORT_XLSX_EXPANDED_BYTES = 50 * 1024 * 1024
 MAX_IMPORT_XLSX_MEMBER_BYTES = 20 * 1024 * 1024
@@ -471,8 +479,16 @@ async def import_users(
                     created += 1
                 except HTTPException:
                     raise
-                except Exception as e:
-                    errors.append(f"第 {row_idx} 列：{e}")
+                except ValidationError as exc:
+                    fields = dict.fromkeys(
+                        _IMPORT_FIELD_LABELS.get(str(error["loc"][0]), "資料") if error["loc"] else "資料"
+                        for error in exc.errors()
+                    )
+                    errors.append(f"第 {row_idx} 列：{'、'.join(fields)}格式不正確")
+                    skipped += 1
+                except Exception:
+                    logger.exception("Import of spreadsheet row %s failed", row_idx)
+                    errors.append(f"第 {row_idx} 列：系統無法匯入此筆資料，請稍後再試")
                     skipped += 1
 
             db.commit()
@@ -549,13 +565,20 @@ async def _run_email_job(job_id: str, user_ids: list[int], admin_id: int) -> Non
             # Issue exactly one link per user; retries resend the same link.
             # The DB session is only touched here, before any await, so the
             # concurrent sends never interleave on it.
-            admin = db.get(User, admin_id)
-            user = db.get(User, user_id)
-            if user is None or not user.is_active or not user.must_change_password:
-                return user_id, (user.email if user else str(user_id))
-            email, name, student_id, backup = user.email, user.name, user.student_id, user.backup_email
-            setup_url, expires_at = issue_password_link(db, user, purpose="setup", issued_by=admin)
-            db.commit()
+            email = None
+            try:
+                admin = db.get(User, admin_id)
+                user = db.get(User, user_id)
+                if user is None or not user.is_active or not user.must_change_password:
+                    return user_id, (user.email if user else str(user_id))
+                email, name, student_id, backup = user.email, user.name, user.student_id, user.backup_email
+                setup_url, expires_at = issue_password_link(db, user, purpose="setup", issued_by=admin)
+                db.commit()
+            except Exception:
+                # One account must not abort the rest of the batch.
+                logger.exception("Failed to issue account setup link for user id=%s", user_id)
+                db.rollback()
+                return user_id, email or str(user_id)
             for attempt in range(1, _EMAIL_MAX_ATTEMPTS + 1):
                 try:
                     await mail.send_account_setup_link(
@@ -573,8 +596,8 @@ async def _run_email_job(job_id: str, user_ids: list[int], admin_id: int) -> Non
                     )
             return user_id, email
 
+    tasks = [asyncio.create_task(_send_one(user_id)) for user_id in user_ids]
     try:
-        tasks = [asyncio.create_task(_send_one(user_id)) for user_id in user_ids]
         for fut in asyncio.as_completed(tasks):
             user_id, failure = await fut
             if failure:
@@ -587,6 +610,10 @@ async def _run_email_job(job_id: str, user_ids: list[int], admin_id: int) -> Non
         logger.info("send-import-emails job %s done: %d sent, %d failed", job_id, sent, len(failed_user_ids))
     except Exception:
         logger.exception("Email job %s crashed", job_id)
+        # Progress can no longer be recorded, so stop sends that would go untracked.
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
         try:
             db.rollback()
             job = db.get(EmailJob, job_id)
@@ -596,7 +623,7 @@ async def _run_email_job(job_id: str, user_ids: list[int], admin_id: int) -> Non
                 job.completed_at = taipei_now()
                 db.commit()
         except Exception:
-            pass
+            logger.exception("Could not mark email job %s as failed", job_id)
     finally:
         db.close()
 

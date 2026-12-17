@@ -60,71 +60,19 @@ def extract_json_object(text: str) -> dict | None:
     return best
 
 
-def _normalize_corrections(corrections: list) -> list:
-    """Normalise a grammar_corrections list, tolerating variant field names."""
-    if not isinstance(corrections, list):
-        return []
-    normalized = []
-    for c in corrections:
-        if not isinstance(c, dict):
-            continue
-        original = (c.get("original") or c.get("sentence") or c.get("error") or
-                    c.get("before") or c.get("original_sentence") or c.get("incorrect") or "")
-        corrected = (c.get("corrected") or c.get("correction") or c.get("fix") or
-                     c.get("fixed") or c.get("after") or c.get("revised") or c.get("correct") or "")
-        explanation = (c.get("explanation") or c.get("reason") or c.get("note") or
-                       c.get("comment") or c.get("feedback") or "")
-        if original or corrected:
-            normalized.append({"original": str(original), "corrected": str(corrected), "explanation": str(explanation)})
-    return normalized
+def bind_feedback_to_questions(data: dict, answers: list[dict]) -> dict:
+    """Order validated feedback by index and attach the immutable question text.
 
-
-def normalize_feedback(data: dict, answers: list[dict] | None = None) -> dict:
-    """Normalise feedback and bind each AI item to the immutable input question.
-
-    The model is asked to preserve zero-based indices, but a malformed or
-    one-based response must never make the UI display one answer underneath a
-    different question.  When the returned indices are not a complete unique
-    set, array order is used as the safe fallback.
+    ``data`` must already have passed ``is_complete_draft_feedback``.
     """
-    if not isinstance(data, dict):
-        return data
-    if "questions" in data and isinstance(data["questions"], list):
-        for q in data["questions"]:
-            if isinstance(q, dict) and "grammar_corrections" in q:
-                q["grammar_corrections"] = _normalize_corrections(q["grammar_corrections"])
-        if answers:
-            expected_indices = set(range(len(answers)))
-            returned_by_index: dict[int, dict] = {}
-            for q in data["questions"]:
-                if not isinstance(q, dict):
-                    continue
-                try:
-                    index = int(q.get("index"))
-                except (TypeError, ValueError):
-                    continue
-                if index in expected_indices and index not in returned_by_index:
-                    returned_by_index[index] = q
-            indices_are_reliable = set(returned_by_index) == expected_indices
-            positional = [q for q in data["questions"] if isinstance(q, dict)]
-            bound_questions = []
-            for index, answer in enumerate(answers):
-                if indices_are_reliable:
-                    item = dict(returned_by_index[index])
-                else:
-                    item = dict(positional[index]) if index < len(positional) else {}
-                item["index"] = index
-                item["question"] = str(answer.get("question") or "")
-                item["grammar_corrections"] = _normalize_corrections(item.get("grammar_corrections", []))
-                item["polished_sample"] = str(item.get("polished_sample") or "")
-                bound_questions.append(item)
-            data["questions"] = bound_questions
-    elif "grammar_corrections" in data:
-        data["grammar_corrections"] = _normalize_corrections(data.get("grammar_corrections", []))
-    suggestions = data.get("organization_suggestions", [])
-    if isinstance(suggestions, list):
-        data["organization_suggestions"] = [str(s) for s in suggestions if s]
-    return data
+    by_index = {item["index"]: item for item in data["questions"]}
+    return {
+        **data,
+        "questions": [
+            {**by_index[index], "question": answer["question"]}
+            for index, answer in enumerate(answers)
+        ],
+    }
 
 
 def draft_feedback_response_format(question_count: int) -> dict[str, Any]:

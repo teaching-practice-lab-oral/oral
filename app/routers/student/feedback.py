@@ -27,10 +27,10 @@ from app.schemas import (
 from app.services import rate_limiter, openai_chat
 from app.services.input_validator import validate_final_draft_text
 from app.services.openai_chat import (
+    bind_feedback_to_questions,
     draft_feedback_response_format,
     extract_json_object,
     is_complete_draft_feedback,
-    normalize_feedback,
 )
 from app.services.operation_lock import (
     FEEDBACK_OPERATION,
@@ -165,7 +165,7 @@ async def get_ai_feedback_stream(
                 )
                 yield f"data: {json.dumps({'error': 'AI 回傳的回饋格式不完整，本次未寫入，請重試。'})}\n\n"
                 return
-            feedback_data = normalize_feedback(parsed, draft1_answers)
+            feedback_data = bind_feedback_to_questions(parsed, draft1_answers)
 
             # Run synchronous DB operations in a thread to avoid blocking the event loop
             def _save_feedback() -> tuple[bool, int]:

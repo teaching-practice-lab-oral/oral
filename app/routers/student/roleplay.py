@@ -8,10 +8,9 @@ from sqlalchemy.orm import Session
 from app.auth import get_current_student
 from app.database import get_db
 from app.db_helpers import (
-    get_assignment_or_404,
     advance_submission_stage,
 )
-from app.models import User, Assignment
+from app.models import User
 from app.services.submission_data import (
     build_roleplay_conversation,
     get_job_profile_data,
@@ -19,7 +18,6 @@ from app.services.submission_data import (
     hydrate_submission_from_normalized,
     list_answers,
     list_question_snapshot,
-    replace_question_snapshot,
     replace_roleplay_turns,
 )
 from app.services.operation_lock import (
@@ -34,7 +32,6 @@ from app.services.report_generation import (
     generate_report,
     save_report_if_current,
 )
-from app.question_sets import default_questions, normalize_custom_questions
 from app.utils import taipei_now
 from app.schemas import RoleplayStartResponse, RoleplayTurnResponse, SubmissionResponse
 from app.services import rate_limiter, openai_chat, storage, tts, audio_processor
@@ -65,16 +62,18 @@ router = APIRouter(prefix="/api/student", tags=["student"])
 # Four prepared question intents plus one personalized surprise follow-up are mandatory.
 
 
-def _core_questions(db: Session, sub, assignment: Assignment | None) -> list[str]:
+def _core_questions(db: Session, sub) -> list[str]:
+    """Return the questions fixed at the start of this attempt; never substitute others."""
     questions = list_question_snapshot(db, sub)
-    if len(questions) == CORE_QUESTION_COUNT:
-        return questions
-    try:
-        questions = normalize_custom_questions(assignment.questions if assignment else None)
-    except ValueError:
-        questions = default_questions()
-    replace_question_snapshot(db, sub, questions)
-    db.flush()
+    if len(questions) != CORE_QUESTION_COUNT:
+        logger.error(
+            "Submission %s has %s snapshot questions, expected %s",
+            sub.id, len(questions), CORE_QUESTION_COUNT,
+        )
+        raise HTTPException(
+            status_code=409,
+            detail=f"此嘗試開始時使用的 {CORE_QUESTION_COUNT} 題資料不完整，請聯絡老師。",
+        )
     return questions
 
 
@@ -174,8 +173,7 @@ async def _append_next_roleplay_question(
     """
     sub = get_editable_submission_locked(db, submission_id, user_id)
     ensure_submission_stage(sub, {7}, "角色扮演狀態已更新，請重新整理後再試。")
-    assignment = get_assignment_or_404(db, sub.assignment_id)
-    core_questions = _core_questions(db, sub, assignment)
+    core_questions = _core_questions(db, sub)
     conversation = build_roleplay_conversation(db, sub)
     turns = conversation.get("turns", [])
     _attach_source_indices(turns, core_questions)
@@ -261,8 +259,7 @@ async def _append_next_roleplay_question(
     try:
         sub = get_editable_submission_locked(db, submission_id, user_id)
         ensure_submission_stage(sub, {7}, "角色扮演狀態已更新，請重新整理後再試。")
-        assignment = get_assignment_or_404(db, sub.assignment_id)
-        fresh_core_questions = _core_questions(db, sub, assignment)
+        fresh_core_questions = _core_questions(db, sub)
         fresh_conversation = build_roleplay_conversation(db, sub)
         fresh_turns = fresh_conversation.get("turns", [])
         _attach_source_indices(fresh_turns, fresh_core_questions)
@@ -305,8 +302,7 @@ async def regenerate_failed_roleplay_report(
     user_id = current_user.id
     sub = get_editable_submission_locked(db, submission_id, user_id)
     ensure_submission_stage(sub, {7}, "目前沒有需要重新產生的角色扮演報告。")
-    assignment = get_assignment_or_404(db, sub.assignment_id)
-    core_questions = _core_questions(db, sub, assignment)
+    core_questions = _core_questions(db, sub)
     conversation = build_roleplay_conversation(db, sub)
     turns = conversation.get("turns", [])
     if _attach_source_indices(turns, core_questions):
@@ -340,11 +336,10 @@ async def roleplay_start(
     user_id = current_user.id
     sub = get_editable_submission_locked(db, submission_id, user_id)
     ensure_submission_stage(sub, {6, 7}, "目前階段無法開始角色扮演。")
-    assignment = get_assignment_or_404(db, sub.assignment_id)
     if not get_job_profile_data(db, sub):
         raise HTTPException(status_code=409, detail="請先完成欲應徵的職位資料")
 
-    core_questions = _core_questions(db, sub, assignment)
+    core_questions = _core_questions(db, sub)
 
     existing_conversation = build_roleplay_conversation(db, sub)
     existing_turns = existing_conversation.get("turns", [])
@@ -497,8 +492,7 @@ async def roleplay_turn(
     conversation = build_roleplay_conversation(db, sub)
     current_turn = conversation.get("current_turn", 1)
     turns = conversation.get("turns", [])
-    assignment = get_assignment_or_404(db, sub.assignment_id)
-    core_questions = _core_questions(db, sub, assignment)
+    core_questions = _core_questions(db, sub)
     if _attach_source_indices(turns, core_questions):
         replace_roleplay_turns(db, sub, conversation)
 
@@ -565,8 +559,7 @@ async def roleplay_turn(
         try:
             sub = get_editable_submission_locked(db, submission_id, user_id)
             ensure_submission_stage(sub, {7}, "角色扮演狀態已更新，請重新整理後再試。")
-            assignment = get_assignment_or_404(db, sub.assignment_id)
-            core_questions = _core_questions(db, sub, assignment)
+            core_questions = _core_questions(db, sub)
             conversation = build_roleplay_conversation(db, sub)
             fresh_current_turn = conversation.get("current_turn", 1)
             if fresh_current_turn != current_turn:
