@@ -6,7 +6,6 @@ sqlalchemy==2.0.58
 alembic==1.20.1
 psycopg2-binary==2.9.13
 PyJWT==2.15.0
-cryptography==50.0.0
 bcrypt==5.0.0
 python-multipart==0.0.31
 python-dotenv==1.2.2
@@ -21,6 +20,4 @@ httpx==0.28.1
 tenacity==9.2.1
 pydantic-settings==2.15.0
 email-validator==2.3.0
-aiofiles==25.1.0
-requests==2.34.2
 certifi==2026.10.19
